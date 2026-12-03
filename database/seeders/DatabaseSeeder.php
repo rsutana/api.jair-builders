@@ -12,6 +12,7 @@ use App\Models\Product;
 use App\Models\StoreSetting;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\BarcodeService;
 use App\Services\SettingsService;
 use App\Services\StockService;
 use Illuminate\Database\Seeder;
@@ -21,7 +22,7 @@ class DatabaseSeeder extends Seeder
     /**
      * Seed a working store: settings, the walk-in customer and, outside production, demo data.
      */
-    public function run(StockService $stock): void
+    public function run(StockService $stock, BarcodeService $barcodes): void
     {
         StoreSetting::query()->firstOrCreate([], SettingsService::defaults());
         Customer::query()->firstOrCreate(['is_system' => true], ['name' => 'Walk-in Customer', 'type' => CustomerType::SYSTEM]);
@@ -34,7 +35,7 @@ class DatabaseSeeder extends Seeder
         $categories = $this->seedCategories();
         $suppliers = $this->seedSuppliers();
         $this->seedCustomers();
-        $this->seedProducts($stock, $owner, $categories, $suppliers);
+        $this->seedProducts($stock, $barcodes, $owner, $categories, $suppliers);
         $this->call(DemoSeeder::class);
     }
 
@@ -110,7 +111,7 @@ class DatabaseSeeder extends Seeder
      * @param  array<string, int>  $categories
      * @param  array<string, int>  $suppliers
      */
-    private function seedProducts(StockService $stock, User $owner, array $categories, array $suppliers): void
+    private function seedProducts(StockService $stock, BarcodeService $barcodes, User $owner, array $categories, array $suppliers): void
     {
         // sku, name, category, unit, price, cost, on hand, damaged, reorder, max, min price, supplier, decimal, wholesale [price, from qty]
         $rows = [
@@ -137,12 +138,14 @@ class DatabaseSeeder extends Seeder
 
             $product = Product::query()->create([
                 'sku' => $sku, 'name' => $name, 'category_id' => $categories[$category], 'preferred_supplier_id' => $suppliers[$supplier],
-                'unit' => $unit, 'barcode' => '480'.str_pad((string) crc32($sku), 10, '0', STR_PAD_LEFT),
+                'unit' => $unit, 'barcode' => $this->makerBarcode($sku, $isDecimal),
                 'price' => $price, 'min_price' => $min, 'average_cost' => $cost, 'reorder_level' => $reorder, 'max_stock' => $max,
                 'is_decimal_qty' => $isDecimal,
                 'wholesale_price' => $wholesale[0] ?? null,
                 'wholesale_min_qty' => $wholesale[1] ?? null,
             ]);
+
+            $barcodes->assign($product);
 
             if ($onHand > 0) {
                 $stock->move($product, StockMovementType::ADJUSTMENT, StockBucket::SELLABLE, $onHand, $owner, note: 'Opening balance');
@@ -152,6 +155,19 @@ class DatabaseSeeder extends Seeder
                 $stock->move($product, StockMovementType::ADJUSTMENT, StockBucket::DAMAGED, $damaged, $owner, note: 'Opening balance · damaged');
             }
         }
+    }
 
+    /**
+     * A stand-in maker barcode (valid EAN-13, Philippine 480 prefix); bulk items sold by meter/kilo get a store code instead.
+     */
+    private function makerBarcode(string $sku, bool $isBulk): ?string
+    {
+        if ($isBulk) {
+            return null;
+        }
+
+        $base = '480'.str_pad((string) (crc32($sku) % 1_000_000_000), 9, '0', STR_PAD_LEFT);
+
+        return $base.BarcodeService::checkDigit($base);
     }
 }

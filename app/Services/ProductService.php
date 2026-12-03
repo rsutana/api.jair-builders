@@ -16,6 +16,7 @@ class ProductService
     public function __construct(
         private DocumentNumberService $numbers,
         private StockAdjustmentService $adjustments,
+        private BarcodeService $barcodes,
     ) {}
 
     /**
@@ -32,6 +33,8 @@ class ProductService
                 'sku' => strtoupper(trim((string) $data['sku'])),
                 'min_price' => $data['min_price'] ?? $data['price'],
             ]);
+
+            $this->barcodes->assign($product);
 
             PriceChange::query()->create([
                 'number' => $this->numbers->next(DocumentType::PRICE_CHANGE),
