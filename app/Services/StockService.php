@@ -2,9 +2,8 @@
 
 namespace App\Services;
 
-use App\Enums\StockBucket;
-use App\Enums\StockMovementType;
 use App\Exceptions\BusinessRuleException;
+use App\Models\Lookups\StockBucket;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\User;
@@ -18,8 +17,8 @@ class StockService
 {
     public function move(
         Product $product,
-        StockMovementType $type,
-        StockBucket $bucket,
+        string $type,
+        string $bucket,
         float $qtyChange,
         ?User $user = null,
         ?Model $reference = null,
@@ -30,12 +29,13 @@ class StockService
     ): StockMovement {
         return DB::transaction(function () use ($product, $type, $bucket, $qtyChange, $user, $reference, $referenceNumber, $note, $unitCost, $allowNegative): StockMovement {
             $locked = Product::query()->lockForUpdate()->findOrFail($product->id);
-            $column = $bucket === StockBucket::Damaged ? 'qty_damaged' : 'qty_on_hand';
+            $column = StockBucket::quantityColumn($bucket);
+            $isSellable = $column === 'qty_on_hand';
             $after = round((float) $locked->{$column} + $qtyChange, 3);
 
-            if ($after < 0 && ($bucket === StockBucket::Damaged || ! $allowNegative)) {
+            if ($after < 0 && (! $isSellable || ! $allowNegative)) {
                 throw new BusinessRuleException(
-                    "{$locked->name} would go below zero ({$this->qty($after)} {$locked->unit->value}).",
+                    "{$locked->name} would go below zero ({$this->qty($after)} {$locked->unit}).",
                     ['qty' => ['Stock can’t go below 0.']],
                 );
             }

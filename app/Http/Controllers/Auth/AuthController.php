@@ -45,7 +45,7 @@ class AuthController extends Controller
 
         $user->forceFill(array_filter([
             'password' => $data['password'],
-            'pin' => $user->isOwner() ? ($data['pin'] ?? null) : null,
+            'pin' => $user->canAuthorizeOverrides() ? ($data['pin'] ?? null) : null,
             'must_change_password' => false,
         ], fn (mixed $value): bool => $value !== null))->save();
 

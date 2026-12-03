@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Customer;
+use App\Models\Lookups\CustomerType;
 use App\Services\CustomerAccountService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -32,8 +33,8 @@ class CustomerResource extends JsonResource
         $data = [
             'id' => $this->id,
             'name' => $this->name,
-            'type' => $this->type->value,
-            'type_label' => $this->type->label(),
+            'type' => $this->type,
+            'type_label' => CustomerType::label($this->type),
             'phone' => $this->phone,
             'terms_days' => $this->terms_days,
             'terms_label' => $limit > 0 ? 'Net '.$this->terms_days : 'Cash only',

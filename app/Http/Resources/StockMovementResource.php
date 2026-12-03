@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Lookups\StockMovementType;
 use App\Models\StockMovement;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -18,9 +19,9 @@ class StockMovementResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'type' => $this->type->value,
-            'type_label' => $this->type->label(),
-            'bucket' => $this->bucket->value,
+            'type' => $this->type,
+            'type_label' => StockMovementType::label($this->type),
+            'bucket' => $this->bucket,
             'qty_change' => (float) $this->qty_change,
             'balance_after' => (float) $this->balance_after,
             'reference_number' => $this->reference_number,
@@ -29,7 +30,7 @@ class StockMovementResource extends JsonResource
                 'id' => $this->product->id,
                 'sku' => $this->product->sku,
                 'name' => $this->product->name,
-                'unit' => $this->product->unit->value,
+                'unit' => $this->product->unit,
             ]),
             'user' => $this->whenLoaded('user', fn (): ?array => $this->user ? ['id' => $this->user->id, 'name' => $this->user->name] : null),
             'created_at' => $this->created_at?->toIso8601String(),

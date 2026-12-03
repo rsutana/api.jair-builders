@@ -34,7 +34,7 @@ final readonly class QuoteLine
             'product_id' => $this->product->id,
             'sku' => $this->product->sku,
             'name' => $this->product->name,
-            'unit' => $this->product->unit->value,
+            'unit' => $this->product->unit,
             'qty' => $this->qty,
             'qty_available' => $this->product->availableQty(),
             'regular_price' => $this->regularPrice,

@@ -32,7 +32,7 @@ class GoodsReceiptResource extends JsonResource
             'lines' => $this->whenLoaded('lines', fn (): array => $this->lines->map(fn (GoodsReceiptLine $line): array => [
                 'product_id' => $line->product_id,
                 'name' => $line->product->name,
-                'unit' => $line->product->unit->value,
+                'unit' => $line->product->unit,
                 'qty_good' => (float) $line->qty_good,
                 'qty_damaged' => (float) $line->qty_damaged,
                 'unit_cost' => (float) $line->unit_cost,

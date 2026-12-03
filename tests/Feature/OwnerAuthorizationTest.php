@@ -1,8 +1,8 @@
 <?php
 
 use App\Data\RequiredAuthorization;
-use App\Enums\AuthorizationAction;
 use App\Exceptions\BusinessRuleException;
+use App\Models\Lookups\AuthorizationAction;
 use App\Models\OwnerAuthorization;
 use App\Models\Product;
 use App\Services\OwnerAuthorizationService;
@@ -64,8 +64,8 @@ it('requires a reason and a 4-digit PIN', function () {
 
 it('consumes a matching authorization once', function () {
     $service = app(OwnerAuthorizationService::class);
-    $auth = $service->authorizeWithPin($this->clerk, '1234', AuthorizationAction::DiscountOverLimit, 'Price match', ['product_id' => $this->product->id, 'discount_pct' => 10]);
-    $need = new RequiredAuthorization(AuthorizationAction::DiscountOverLimit, '10% discount', productId: $this->product->id, thresholds: ['discount_pct' => 10]);
+    $auth = $service->authorizeWithPin($this->clerk, '1234', AuthorizationAction::DISCOUNT_OVER_LIMIT, 'Price match', ['product_id' => $this->product->id, 'discount_pct' => 10]);
+    $need = new RequiredAuthorization(AuthorizationAction::DISCOUNT_OVER_LIMIT, '10% discount', productId: $this->product->id, thresholds: ['discount_pct' => 10]);
 
     $service->consume($this->clerk, [$need], [$auth->id], $this->product);
 
@@ -76,11 +76,11 @@ it('consumes a matching authorization once', function () {
 
 it('does not stretch an authorization beyond what the Owner approved', function () {
     $service = app(OwnerAuthorizationService::class);
-    $auth = $service->authorizeWithPin($this->clerk, '1234', AuthorizationAction::DiscountOverLimit, 'Price match', ['product_id' => $this->product->id, 'discount_pct' => 10]);
+    $auth = $service->authorizeWithPin($this->clerk, '1234', AuthorizationAction::DISCOUNT_OVER_LIMIT, 'Price match', ['product_id' => $this->product->id, 'discount_pct' => 10]);
 
-    $tooMuch = new RequiredAuthorization(AuthorizationAction::DiscountOverLimit, '15%', productId: $this->product->id, thresholds: ['discount_pct' => 15]);
-    $otherProduct = new RequiredAuthorization(AuthorizationAction::DiscountOverLimit, '10%', productId: $this->product->id + 1, thresholds: ['discount_pct' => 10]);
-    $otherAction = new RequiredAuthorization(AuthorizationAction::OverStock, 'over', productId: $this->product->id, thresholds: ['qty' => 1]);
+    $tooMuch = new RequiredAuthorization(AuthorizationAction::DISCOUNT_OVER_LIMIT, '15%', productId: $this->product->id, thresholds: ['discount_pct' => 15]);
+    $otherProduct = new RequiredAuthorization(AuthorizationAction::DISCOUNT_OVER_LIMIT, '10%', productId: $this->product->id + 1, thresholds: ['discount_pct' => 10]);
+    $otherAction = new RequiredAuthorization(AuthorizationAction::OVER_STOCK, 'over', productId: $this->product->id, thresholds: ['qty' => 1]);
 
     expect($service->matches($auth, $tooMuch))->toBeFalse()
         ->and($service->matches($auth, $otherProduct))->toBeFalse()
@@ -89,10 +89,10 @@ it('does not stretch an authorization beyond what the Owner approved', function 
 
 it('ignores expired authorizations and ones issued to another clerk', function () {
     $service = app(OwnerAuthorizationService::class);
-    $need = new RequiredAuthorization(AuthorizationAction::Void, 'void', saleId: 7);
-    $expired = $service->authorizeWithPin($this->clerk, '1234', AuthorizationAction::Void, 'Duplicate sale', ['sale_id' => 7]);
+    $need = new RequiredAuthorization(AuthorizationAction::VOID, 'void', saleId: 7);
+    $expired = $service->authorizeWithPin($this->clerk, '1234', AuthorizationAction::VOID, 'Duplicate sale', ['sale_id' => 7]);
     $expired->update(['expires_at' => now()->subMinute()]);
-    $someoneElse = $service->authorizeWithPin(makeClerk(), '1234', AuthorizationAction::Void, 'Duplicate sale', ['sale_id' => 7]);
+    $someoneElse = $service->authorizeWithPin(makeClerk(), '1234', AuthorizationAction::VOID, 'Duplicate sale', ['sale_id' => 7]);
 
     expect(fn () => $service->consume($this->clerk, [$need], [$expired->id, $someoneElse->id], $this->product))
         ->toThrow(BusinessRuleException::class);
@@ -100,7 +100,7 @@ it('ignores expired authorizations and ones issued to another clerk', function (
 
 it('logs an owner acting alone as a self-approved authorization', function () {
     $service = app(OwnerAuthorizationService::class);
-    $need = new RequiredAuthorization(AuthorizationAction::OverStock, 'over', productId: $this->product->id, thresholds: ['qty' => 3]);
+    $need = new RequiredAuthorization(AuthorizationAction::OVER_STOCK, 'over', productId: $this->product->id, thresholds: ['qty' => 3]);
 
     $service->consume($this->owner, [$need], [], $this->product, 'Stock count is wrong');
 

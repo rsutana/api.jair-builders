@@ -2,14 +2,13 @@
 
 namespace App\Models;
 
-use App\Enums\RefundMethod;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
- * @property RefundMethod $refund_method
+ * @property string $refund_method
  */
 class SaleReturn extends Model
 {
@@ -24,7 +23,6 @@ class SaleReturn extends Model
     protected function casts(): array
     {
         return [
-            'refund_method' => RefundMethod::class,
             'refund_total' => 'decimal:2',
         ];
     }

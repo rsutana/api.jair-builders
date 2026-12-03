@@ -2,7 +2,9 @@
 
 namespace App\Providers;
 
+use App\Models\Lookups\Permission;
 use App\Models\User;
+use App\Services\LookupRegistry;
 use App\Services\SettingsService;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -16,20 +18,10 @@ use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Abilities granted per role; see User::permissions().
-     *
-     * @var list<string>
-     */
-    public const ABILITIES = [
-        'use-pos', 'view-own-sales', 'create-returns', 'quick-add-customers',
-        'view-all-sales', 'view-cost', 'manage-products', 'manage-stock', 'manage-purchasing',
-        'manage-customers', 'view-reports', 'manage-users', 'manage-settings', 'authorize-overrides',
-    ];
-
     public function register(): void
     {
         $this->app->scoped(SettingsService::class);
+        $this->app->scoped(LookupRegistry::class);
     }
 
     public function boot(): void
@@ -45,9 +37,7 @@ class AppServiceProvider extends ServiceProvider
 
     protected function configureGates(): void
     {
-        foreach (self::ABILITIES as $ability) {
-            Gate::define($ability, fn (User $user): bool => in_array($ability, $user->permissions(), true));
-        }
+        Gate::before(fn (User $user, string $ability): ?bool => Permission::cached()->has($ability) ? $user->hasPermission($ability) : null);
     }
 
     protected function configureDefaults(): void

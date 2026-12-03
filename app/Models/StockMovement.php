@@ -2,15 +2,13 @@
 
 namespace App\Models;
 
-use App\Enums\StockBucket;
-use App\Enums\StockMovementType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
- * @property StockMovementType $type
- * @property StockBucket $bucket
+ * @property string $type
+ * @property string $bucket
  */
 class StockMovement extends Model
 {
@@ -25,8 +23,6 @@ class StockMovement extends Model
     protected function casts(): array
     {
         return [
-            'type' => StockMovementType::class,
-            'bucket' => StockBucket::class,
             'qty_change' => 'decimal:3',
             'balance_after' => 'decimal:3',
             'unit_cost' => 'decimal:4',

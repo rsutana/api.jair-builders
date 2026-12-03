@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Lookups\AdjustmentReason;
 use App\Models\StockAdjustment;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -19,9 +20,9 @@ class StockAdjustmentResource extends JsonResource
         return [
             'id' => $this->id,
             'number' => $this->number,
-            'mode' => $this->mode->value,
-            'reason' => $this->reason->value,
-            'reason_label' => $this->reason->label(),
+            'mode' => $this->mode,
+            'reason' => $this->reason,
+            'reason_label' => AdjustmentReason::label($this->reason),
             'counted_qty' => $this->counted_qty !== null ? (float) $this->counted_qty : null,
             'qty_before' => (float) $this->qty_before,
             'qty_change' => (float) $this->qty_change,

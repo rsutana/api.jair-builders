@@ -2,10 +2,9 @@
 
 namespace App\Http\Requests\Sale;
 
-use App\Enums\RefundMethod;
+use App\Models\Lookups\RefundMethod;
 use App\Models\Sale;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class StoreReturnRequest extends FormRequest
 {
@@ -24,7 +23,7 @@ class StoreReturnRequest extends FormRequest
     {
         return [
             'reason' => ['required', 'string', 'max:120'],
-            'refund_method' => ['required', Rule::enum(RefundMethod::class)],
+            'refund_method' => ['required', RefundMethod::rule()],
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.sale_line_id' => ['required', 'integer', 'distinct'],
             'lines.*.qty_good' => ['nullable', 'numeric', 'gte:0'],

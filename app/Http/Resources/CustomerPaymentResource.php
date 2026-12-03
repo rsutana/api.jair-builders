@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\CustomerPayment;
+use App\Models\Lookups\PaymentMethod;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -20,8 +21,8 @@ class CustomerPaymentResource extends JsonResource
             'id' => $this->id,
             'number' => $this->number,
             'amount' => (float) $this->amount,
-            'method' => $this->method->value,
-            'method_label' => $this->method->label(),
+            'method' => $this->method,
+            'method_label' => PaymentMethod::label($this->method),
             'reference' => $this->reference,
             'allocations' => $this->whenLoaded('allocations', fn (): array => $this->allocations->map(fn ($allocation): array => [
                 'sale_number' => $allocation->sale->number,

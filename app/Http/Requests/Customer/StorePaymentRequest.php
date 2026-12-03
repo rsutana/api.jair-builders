@@ -2,9 +2,8 @@
 
 namespace App\Http\Requests\Customer;
 
-use App\Enums\CustomerPaymentMethod;
+use App\Models\Lookups\PaymentMethod;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class StorePaymentRequest extends FormRequest
 {
@@ -20,7 +19,7 @@ class StorePaymentRequest extends FormRequest
     {
         return [
             'amount' => ['required', 'numeric', 'gt:0', 'max:99999999'],
-            'method' => [$this->boolean('preview') ? 'nullable' : 'required', Rule::enum(CustomerPaymentMethod::class)],
+            'method' => [$this->boolean('preview') ? 'nullable' : 'required', PaymentMethod::rule()->where('is_account_payment', true)],
             'reference' => ['nullable', 'string', 'max:60'],
             'preview' => ['sometimes', 'boolean'],
         ];

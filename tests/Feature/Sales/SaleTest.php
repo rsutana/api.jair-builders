@@ -135,7 +135,7 @@ it('lets an owner override on their own and logs it', function () {
         ->assertJsonPath('lines.0.qty_on_hand_after', -1);
 
     $auth = OwnerAuthorization::query()->sole();
-    expect($auth->action->value)->toBe('over_stock')->and($auth->reason)->toBe('Stock count is wrong');
+    expect($auth->action)->toBe('over_stock')->and($auth->reason)->toBe('Stock count is wrong');
 });
 
 it('never sells below zero when the policy blocks it', function () {

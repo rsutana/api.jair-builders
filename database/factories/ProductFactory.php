@@ -2,7 +2,6 @@
 
 namespace Database\Factories;
 
-use App\Enums\Unit;
 use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -23,7 +22,7 @@ class ProductFactory extends Factory
             'sku' => strtoupper(fake()->unique()->bothify('???-###')),
             'name' => ucfirst(fake()->word().' '.fake()->word().' '.fake()->word()),
             'category_id' => Category::factory(),
-            'unit' => Unit::Piece,
+            'unit' => 'piece',
             'price' => $price,
             'min_price' => round($price * 0.9, 2),
             'average_cost' => round($price * 0.8, 2),
@@ -62,6 +61,6 @@ class ProductFactory extends Factory
 
     public function decimal(): static
     {
-        return $this->state(fn (array $attributes): array => ['is_decimal_qty' => true, 'unit' => Unit::Meter]);
+        return $this->state(fn (array $attributes): array => ['is_decimal_qty' => true, 'unit' => 'meter']);
     }
 }

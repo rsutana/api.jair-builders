@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\User;
 
-use App\Enums\UserRole;
+use App\Models\Lookups\Role;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -25,7 +25,7 @@ class UpdateUserRequest extends FormRequest
         return [
             'name' => ['sometimes', 'string', 'max:120'],
             'email' => ['sometimes', 'nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($target->id)],
-            'role' => ['sometimes', Rule::enum(UserRole::class)],
+            'role' => ['sometimes', Role::rule()],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }

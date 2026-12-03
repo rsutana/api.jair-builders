@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\Unit;
 use Database\Factories\ProductFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -11,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * @property Unit $unit
+ * @property string $unit
  */
 class Product extends Model
 {
@@ -29,7 +28,6 @@ class Product extends Model
     protected function casts(): array
     {
         return [
-            'unit' => Unit::class,
             'price' => 'decimal:2',
             'wholesale_price' => 'decimal:2',
             'wholesale_min_qty' => 'decimal:3',

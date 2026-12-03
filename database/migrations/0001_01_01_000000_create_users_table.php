@@ -19,7 +19,8 @@ return new class extends Migration
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
             $table->string('pin')->nullable();
-            $table->string('role');
+            $table->string('role', 40);
+            $table->foreign('role')->references('code')->on('roles')->cascadeOnUpdate();
             $table->boolean('is_active')->default(true);
             $table->boolean('must_change_password')->default(false);
             $table->timestamp('last_login_at')->nullable();

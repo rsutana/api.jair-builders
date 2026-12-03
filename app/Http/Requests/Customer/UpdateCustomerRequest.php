@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Customer;
 
-use App\Enums\CustomerType;
+use App\Models\Lookups\CustomerType;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -20,7 +20,7 @@ class UpdateCustomerRequest extends FormRequest
     {
         return [
             'name' => ['sometimes', 'string', 'max:160'],
-            'type' => ['sometimes', Rule::in([CustomerType::Business->value, CustomerType::Individual->value])],
+            'type' => ['sometimes', Rule::in(CustomerType::selectableCodes())],
             'phone' => ['sometimes', 'nullable', 'string', 'max:40'],
             'tin' => ['sometimes', 'nullable', 'string', 'max:40'],
             'contact_person' => ['sometimes', 'nullable', 'string', 'max:120'],

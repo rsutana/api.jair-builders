@@ -2,9 +2,8 @@
 
 namespace App\Http\Requests\Settings;
 
-use App\Enums\NegativeStockPolicy;
+use App\Models\Lookups\NegativeStockPolicy;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class UpdateSettingsRequest extends FormRequest
 {
@@ -28,14 +27,8 @@ class UpdateSettingsRequest extends FormRequest
             'is_vat_inclusive' => ['sometimes', 'boolean'],
             'vat_rate' => ['sometimes', 'numeric', 'between:0,50'],
             'clerk_discount_limit' => ['sometimes', 'numeric', 'between:0,100'],
-            'negative_stock_policy' => ['sometimes', Rule::enum(NegativeStockPolicy::class)],
+            'negative_stock_policy' => ['sometimes', NegativeStockPolicy::rule()],
             'return_window_days' => ['sometimes', 'integer', 'between:0,365'],
-            'is_pin_required_discount' => ['sometimes', 'boolean'],
-            'is_pin_required_below_min_price' => ['sometimes', 'boolean'],
-            'is_pin_required_over_stock' => ['sometimes', 'boolean'],
-            'is_pin_required_void' => ['sometimes', 'boolean'],
-            'is_pin_required_refund' => ['sometimes', 'boolean'],
-            'is_pin_required_late_return' => ['sometimes', 'boolean'],
         ];
     }
 }

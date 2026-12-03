@@ -14,7 +14,8 @@ return new class extends Migration
         Schema::create('customers', function (Blueprint $table) {
             $table->id();
             $table->string('name');
-            $table->string('type');
+            $table->string('type', 40);
+            $table->foreign('type')->references('code')->on('customer_types')->cascadeOnUpdate();
             $table->string('phone')->nullable();
             $table->string('tin')->nullable();
             $table->string('contact_person')->nullable();
@@ -32,13 +33,15 @@ return new class extends Migration
             $table->string('number')->unique();
             $table->foreignId('customer_id')->constrained();
             $table->foreignId('cashier_id')->constrained('users');
-            $table->string('status');
+            $table->string('status', 40);
+            $table->foreign('status')->references('code')->on('sale_statuses')->cascadeOnUpdate();
             $table->decimal('subtotal', 12, 2);
             $table->decimal('discount_total', 12, 2)->default(0);
             $table->decimal('vat_total', 12, 2)->default(0);
             $table->decimal('total', 12, 2);
             $table->decimal('cost_total', 12, 2)->default(0);
-            $table->string('payment_method');
+            $table->string('payment_method', 40);
+            $table->foreign('payment_method')->references('code')->on('payment_methods')->cascadeOnUpdate();
             $table->string('payment_reference')->nullable();
             $table->decimal('amount_received', 12, 2)->nullable();
             $table->decimal('change_due', 12, 2)->nullable();
@@ -96,7 +99,8 @@ return new class extends Migration
             $table->foreignId('sale_id')->constrained();
             $table->foreignId('user_id')->constrained();
             $table->string('reason');
-            $table->string('refund_method');
+            $table->string('refund_method', 40);
+            $table->foreign('refund_method')->references('code')->on('refund_methods')->cascadeOnUpdate();
             $table->decimal('refund_total', 12, 2);
             $table->timestamps();
         });

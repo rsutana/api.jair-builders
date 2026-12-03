@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Enums\SaleStatus;
+use App\Models\Lookups\SaleStatus;
 use App\Models\SaleLine;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -21,7 +21,7 @@ class SalesFigures
         return SaleLine::query()
             ->with(['sale', 'product'])
             ->whereHas('sale', fn ($query) => $query
-                ->where('status', SaleStatus::Completed)
+                ->where('status', SaleStatus::COMPLETED)
                 ->whereBetween('created_at', [$from->startOfDay(), $to->endOfDay()]))
             ->get()
             ->map(function (SaleLine $line): array {

@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
-use App\Enums\DocumentType;
 use App\Models\AuditLog;
+use App\Models\Lookups\DocumentType;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
@@ -18,7 +18,7 @@ class AuditService
     public function record(?User $user, string $action, ?Model $subject = null, array $oldValues = [], array $newValues = []): AuditLog
     {
         return AuditLog::query()->create([
-            'number' => $this->numbers->next(DocumentType::Audit),
+            'number' => $this->numbers->next(DocumentType::AUDIT),
             'user_id' => $user?->id,
             'action' => $action,
             'auditable_type' => $subject?->getMorphClass(),

@@ -2,9 +2,9 @@
 
 namespace App\Services;
 
-use App\Enums\DocumentType;
 use App\Models\Customer;
 use App\Models\HeldSale;
+use App\Models\Lookups\DocumentType;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +30,7 @@ class HeldSaleService
 
         return DB::transaction(function () use ($user, $customer, $lines): HeldSale {
             $held = HeldSale::query()->create([
-                'number' => $this->numbers->next(DocumentType::HeldSale),
+                'number' => $this->numbers->next(DocumentType::HELD_SALE),
                 'customer_id' => $customer->id,
                 'user_id' => $user->id,
             ]);

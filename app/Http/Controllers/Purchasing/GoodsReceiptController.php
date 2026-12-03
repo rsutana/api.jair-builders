@@ -45,7 +45,7 @@ class GoodsReceiptController extends Controller
                 'lines' => array_map(fn (array $line): array => [
                     'product_id' => $line['product']->id,
                     'name' => $line['product']->name,
-                    'unit' => $line['product']->unit->value,
+                    'unit' => $line['product']->unit,
                     'purchase_order_line_id' => $line['purchase_order_line_id'],
                     'qty_good' => $line['qty_good'],
                     'qty_damaged' => $line['qty_damaged'],

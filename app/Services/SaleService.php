@@ -4,14 +4,14 @@ namespace App\Services;
 
 use App\Data\QuoteLine;
 use App\Data\RequiredAuthorization;
-use App\Enums\AuthorizationAction;
-use App\Enums\DocumentType;
-use App\Enums\PaymentMethod;
-use App\Enums\SaleStatus;
-use App\Enums\StockBucket;
-use App\Enums\StockMovementType;
 use App\Exceptions\BusinessRuleException;
 use App\Models\Customer;
+use App\Models\Lookups\AuthorizationAction;
+use App\Models\Lookups\DocumentType;
+use App\Models\Lookups\PaymentMethod;
+use App\Models\Lookups\SaleStatus;
+use App\Models\Lookups\StockBucket;
+use App\Models\Lookups\StockMovementType;
 use App\Models\Sale;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +24,6 @@ class SaleService
         private StockService $stock,
         private OwnerAuthorizationService $authorizations,
         private CustomerAccountService $accounts,
-        private SettingsService $settings,
     ) {}
 
     /**
@@ -46,15 +45,15 @@ class SaleService
                 throw new BusinessRuleException(implode(' ', $quote->blocked), ['lines' => $quote->blocked]);
             }
 
-            $method = PaymentMethod::from($data['payment_method']);
+            $method = $data['payment_method'];
             $payment = $this->payment($method, $customer, $quote->total, $data);
             $costTotal = round(array_sum(array_map(fn (QuoteLine $line): float => $line->qty * (float) ($line->product->average_cost ?? 0), $quote->lines)), 2);
 
             $sale = Sale::query()->create([
-                'number' => $this->numbers->next(DocumentType::Invoice),
+                'number' => $this->numbers->next(DocumentType::INVOICE),
                 'customer_id' => $customer->id,
                 'cashier_id' => $cashier->id,
-                'status' => SaleStatus::Completed,
+                'status' => SaleStatus::COMPLETED,
                 'subtotal' => $quote->subtotal,
                 'discount_total' => $quote->discountTotal,
                 'vat_total' => $quote->vatTotal,
@@ -80,7 +79,7 @@ class SaleService
                 ]);
 
                 $this->stock->move(
-                    $line->product, StockMovementType::Sale, StockBucket::Sellable, -$line->qty, $cashier,
+                    $line->product, StockMovementType::SALE, StockBucket::SELLABLE, -$line->qty, $cashier,
                     $sale, $sale->number, $line->isOverStock ? 'Over stock · Owner authorized' : null,
                     allowNegative: $line->isOverStock,
                 );
@@ -93,31 +92,44 @@ class SaleService
     }
 
     /**
+     * What the payment method's behavior requires: cash received, a reference number, or credit.
+     *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function payment(PaymentMethod $method, Customer $customer, float $total, array $data): array
+    private function payment(string $method, Customer $customer, float $total, array $data): array
     {
-        $reference = preg_replace('/\D/', '', (string) ($data['payment_reference'] ?? ''));
+        $option = PaymentMethod::option($method);
 
-        return match ($method) {
-            PaymentMethod::Cash => (function () use ($data, $total): array {
-                $received = round((float) ($data['amount_received'] ?? 0), 2);
+        if (! $option->is_active || ! $option->is_pos) {
+            throw new BusinessRuleException("{$option->name} can’t be used at the counter.", ['payment_method' => ['Not available at the POS.']]);
+        }
 
-                if ($received + 0.001 < $total) {
-                    throw new BusinessRuleException('Cash received is short of the total.', ['amount_received' => ['Still short ₱'.number_format($total - $received, 2).'.']]);
-                }
+        if ($option->isCharge()) {
+            return $this->charge($customer, $total);
+        }
 
-                return ['amount_received' => $received, 'change_due' => round($received - $total, 2), 'balance_due' => 0];
-            })(),
-            PaymentMethod::Ewallet => strlen((string) $reference) >= 6
-                ? ['payment_reference' => $reference, 'balance_due' => 0]
-                : throw new BusinessRuleException('Enter the GCash or Maya reference number (at least 6 digits).', ['payment_reference' => ['At least 6 digits.']]),
-            PaymentMethod::Card => strlen((string) $reference) >= 4
-                ? ['payment_reference' => $reference, 'balance_due' => 0]
-                : throw new BusinessRuleException('Enter the card approval code (at least 4 digits).', ['payment_reference' => ['At least 4 digits.']]),
-            PaymentMethod::Account => $this->charge($customer, $total),
-        };
+        if ($option->isCash()) {
+            $received = round((float) ($data['amount_received'] ?? 0), 2);
+
+            if ($received + 0.001 < $total) {
+                throw new BusinessRuleException('Cash received is short of the total.', ['amount_received' => ['Still short ₱'.number_format($total - $received, 2).'.']]);
+            }
+
+            return ['amount_received' => $received, 'change_due' => round($received - $total, 2), 'balance_due' => 0];
+        }
+
+        $reference = (string) preg_replace('/\D/', '', (string) ($data['payment_reference'] ?? ''));
+        $label = $option->reference_label ?? 'reference number';
+
+        if (strlen($reference) < max(1, $option->min_reference_length)) {
+            throw new BusinessRuleException(
+                "Enter the {$option->name} ".strtolower($label).' (at least '.max(1, $option->min_reference_length).' digits).',
+                ['payment_reference' => ['At least '.max(1, $option->min_reference_length).' digits.']],
+            );
+        }
+
+        return ['payment_reference' => $reference, 'balance_due' => 0];
     }
 
     /**
@@ -156,19 +168,19 @@ class SaleService
             throw new BusinessRuleException('This sale has returns. Return the remaining items instead of voiding.');
         }
 
-        if ($sale->payment_method === PaymentMethod::Account && (float) $sale->balance_due + 0.001 < (float) $sale->total) {
+        if (PaymentMethod::option($sale->payment_method)->isCharge() && (float) $sale->balance_due + 0.001 < (float) $sale->total) {
             throw new BusinessRuleException('Payments were applied to this charge sale. Return the items instead of voiding.');
         }
 
-        if ($user->isClerk() && ! $sale->created_at?->isToday()) {
+        if (! $user->hasPermission('void-past-sales') && ! $sale->created_at?->isToday()) {
             throw new BusinessRuleException('Clerks can void same-day sales only. Ask the Owner.', status: 403);
         }
 
-        if (! $this->settings->isPinRequired(AuthorizationAction::Void)) {
+        if (! AuthorizationAction::requiresPin(AuthorizationAction::VOID)) {
             return [];
         }
 
-        return [new RequiredAuthorization(AuthorizationAction::Void, "Void {$sale->number} (₱".number_format((float) $sale->total, 2).').', saleId: $sale->id, amount: (float) $sale->total)];
+        return [new RequiredAuthorization(AuthorizationAction::VOID, "Void {$sale->number} (₱".number_format((float) $sale->total, 2).').', saleId: $sale->id, amount: (float) $sale->total)];
     }
 
     /**
@@ -181,14 +193,14 @@ class SaleService
             $required = $this->voidRequirements($user, $sale);
             $this->authorizations->consume($user, $required, $authorizationIds, $sale, $reason);
 
-            $number = $this->numbers->next(DocumentType::Void);
+            $number = $this->numbers->next(DocumentType::VOID);
 
             foreach ($sale->lines as $line) {
-                $this->stock->move($line->product, StockMovementType::SaleVoid, StockBucket::Sellable, (float) $line->qty, $user, $sale, $number, "Void of {$sale->number}");
+                $this->stock->move($line->product, StockMovementType::SALE_VOID, StockBucket::SELLABLE, (float) $line->qty, $user, $sale, $number, "Void of {$sale->number}");
             }
 
             $sale->update([
-                'status' => SaleStatus::Voided,
+                'status' => SaleStatus::VOIDED,
                 'void_number' => $number,
                 'voided_at' => now(),
                 'voided_by' => $user->id,

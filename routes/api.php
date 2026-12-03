@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Admin\DataExportController;
+use App\Http\Controllers\Admin\LookupController;
+use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthController;
@@ -95,4 +97,14 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (
     Route::get('exports', [DataExportController::class, 'index'])->name('exports.index');
     Route::post('exports', [DataExportController::class, 'store'])->name('exports.store');
     Route::get('exports/{export}/download', [DataExportController::class, 'download'])->name('exports.download');
+
+    Route::get('lookups', [LookupController::class, 'index'])->name('lookups.index');
+    Route::post('lookups/{list}', [LookupController::class, 'store'])->name('lookups.store');
+    Route::patch('lookups/{list}/{code}', [LookupController::class, 'update'])->name('lookups.update');
+    Route::delete('lookups/{list}/{code}', [LookupController::class, 'destroy'])->name('lookups.destroy');
+
+    Route::get('roles', [RoleController::class, 'index'])->name('roles.index');
+    Route::post('roles', [RoleController::class, 'store'])->name('roles.store');
+    Route::patch('roles/{role}', [RoleController::class, 'update'])->name('roles.update');
+    Route::delete('roles/{role}', [RoleController::class, 'destroy'])->name('roles.destroy');
 });

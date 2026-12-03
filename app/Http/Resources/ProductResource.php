@@ -30,7 +30,7 @@ class ProductResource extends JsonResource
             'category_id' => $this->category_id,
             'preferred_supplier' => $this->whenLoaded('preferredSupplier', fn (): ?array => $this->preferredSupplier ? ['id' => $this->preferredSupplier->id, 'name' => $this->preferredSupplier->name] : null),
             'preferred_supplier_id' => $this->preferred_supplier_id,
-            'unit' => $this->unit->value,
+            'unit' => $this->unit,
             'barcode' => $this->barcode,
             'price' => $price,
             'wholesale_price' => $this->wholesale_price !== null ? (float) $this->wholesale_price : null,

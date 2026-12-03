@@ -2,9 +2,9 @@
 
 namespace App\Http\Resources;
 
-use App\Enums\PaymentMethod;
 use App\Models\Customer;
 use App\Models\CustomerPayment;
+use App\Models\Lookups\PaymentMethod;
 use App\Models\Sale;
 use Illuminate\Http\Request;
 
@@ -22,7 +22,7 @@ class CustomerDetailResource extends CustomerResource
     {
         $charges = Sale::query()
             ->where('customer_id', $this->id)
-            ->where('payment_method', PaymentMethod::Account)
+            ->whereIn('payment_method', PaymentMethod::chargeCodes())
             ->where('status', 'completed')
             ->where(fn ($query) => $query->where('balance_due', '>', 0)->orWhere('created_at', '>=', now()->subDays(90)))
             ->orderBy('due_date')
@@ -33,11 +33,11 @@ class CustomerDetailResource extends CustomerResource
 
         $activity = $recentSales->map(fn (Sale $sale): array => [
             'at' => $sale->created_at?->toIso8601String(),
-            'what' => $sale->number.' · '.($sale->payment_method === PaymentMethod::Account ? 'charged' : $sale->payment_method->label()).($sale->isVoided() ? ' · voided' : ''),
+            'what' => $sale->number.' · '.(PaymentMethod::option($sale->payment_method)->isCharge() ? 'charged' : PaymentMethod::label($sale->payment_method)).($sale->isVoided() ? ' · voided' : ''),
             'amount' => (float) $sale->total,
         ])->concat($payments->map(fn (CustomerPayment $payment): array => [
             'at' => $payment->created_at?->toIso8601String(),
-            'what' => 'Payment '.$payment->number.' · '.$payment->method->label().($payment->reference ? ' '.$payment->reference : ''),
+            'what' => 'Payment '.$payment->number.' · '.PaymentMethod::label($payment->method).($payment->reference ? ' '.$payment->reference : ''),
             'amount' => -(float) $payment->amount,
         ]))->sortByDesc('at')->values()->take(12)->all();
 

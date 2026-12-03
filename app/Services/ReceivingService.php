@@ -2,12 +2,12 @@
 
 namespace App\Services;
 
-use App\Enums\DocumentType;
-use App\Enums\PurchaseOrderStatus;
-use App\Enums\StockBucket;
-use App\Enums\StockMovementType;
 use App\Exceptions\BusinessRuleException;
 use App\Models\GoodsReceipt;
+use App\Models\Lookups\DocumentType;
+use App\Models\Lookups\PurchaseOrderStatus;
+use App\Models\Lookups\StockBucket;
+use App\Models\Lookups\StockMovementType;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderLine;
@@ -58,7 +58,7 @@ class ReceivingService
 
             if ($orderLine instanceof PurchaseOrderLine && $orderLine->outstandingQty() + 0.0005 < $line['qty_good'] + $line['qty_damaged']) {
                 throw new BusinessRuleException(
-                    "Only {$orderLine->outstandingQty()} {$product->unit->value} of {$product->name} are still on order.",
+                    "Only {$orderLine->outstandingQty()} {$product->unit} of {$product->name} are still on order.",
                     ["lines.{$index}.qty_good" => ['More than is on order.']],
                 );
             }
@@ -107,8 +107,8 @@ class ReceivingService
             if ($order !== null) {
                 $order = PurchaseOrder::query()->lockForUpdate()->findOrFail($order->id);
 
-                if (! in_array($order->status, [PurchaseOrderStatus::Ordered, PurchaseOrderStatus::PartiallyReceived], true)) {
-                    throw new BusinessRuleException("{$order->number} is {$order->status->label()}; only ordered purchase orders can be received.");
+                if (! in_array($order->status, PurchaseOrderStatus::receivableCodes(), true)) {
+                    throw new BusinessRuleException($order->number.' is '.PurchaseOrderStatus::label($order->status).'; only ordered purchase orders can be received.');
                 }
             }
 
@@ -116,7 +116,7 @@ class ReceivingService
             $preview = $this->preview($order, $lines, $freight);
 
             $receipt = GoodsReceipt::query()->create([
-                'number' => $this->numbers->next(DocumentType::GoodsReceipt),
+                'number' => $this->numbers->next(DocumentType::GOODS_RECEIPT),
                 'purchase_order_id' => $order?->id,
                 'supplier_id' => $supplier->id,
                 'delivery_receipt_no' => $deliveryReceiptNo,
@@ -143,12 +143,12 @@ class ReceivingService
 
                 if ($line['qty_good'] > 0) {
                     $landed = $line['unit_cost'] + $line['freight_share'] / $line['qty_good'];
-                    $this->stock->move($product, StockMovementType::Receipt, StockBucket::Sellable, $line['qty_good'], $user, $receipt, $receipt->number, $order?->number, round($landed, 4));
+                    $this->stock->move($product, StockMovementType::RECEIPT, StockBucket::SELLABLE, $line['qty_good'], $user, $receipt, $receipt->number, $order?->number, round($landed, 4));
                     Product::query()->whereKey($product->id)->update(['average_cost' => $line['avg_cost_after']]);
                 }
 
                 if ($line['qty_damaged'] > 0) {
-                    $this->stock->move($product, StockMovementType::ReceiptDamaged, StockBucket::Damaged, $line['qty_damaged'], $user, $receipt, $receipt->number, 'Damaged on delivery', $line['unit_cost']);
+                    $this->stock->move($product, StockMovementType::RECEIPT_DAMAGED, StockBucket::DAMAGED, $line['qty_damaged'], $user, $receipt, $receipt->number, 'Damaged on delivery', $line['unit_cost']);
                 }
 
                 if ($line['purchase_order_line_id'] !== null) {
@@ -161,7 +161,7 @@ class ReceivingService
 
             if ($order !== null) {
                 $outstanding = $order->lines()->get()->sum(fn (PurchaseOrderLine $orderLine): float => $orderLine->outstandingQty());
-                $order->update(['status' => $outstanding > 0.0005 ? PurchaseOrderStatus::PartiallyReceived : PurchaseOrderStatus::Received]);
+                $order->update(['status' => $outstanding > 0.0005 ? PurchaseOrderStatus::PARTIALLY_RECEIVED : PurchaseOrderStatus::RECEIVED]);
             }
 
             return $receipt;

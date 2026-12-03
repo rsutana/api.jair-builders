@@ -49,13 +49,13 @@ it('deactivates and reactivates a clerk, resets passwords and sets owner PINs', 
 });
 
 it('saves settings with an audit entry of what changed', function () {
-    $this->patchJson('/api/v1/settings', ['clerk_discount_limit' => 3, 'is_pin_required_refund' => false, 'business_name' => 'Jair Builders, OPC'])
+    $this->patchJson('/api/v1/settings', ['clerk_discount_limit' => 3, 'business_name' => 'Jair Builders, OPC'])
         ->assertOk()
         ->assertJsonPath('data.clerk_discount_limit', 3)
         ->assertJsonPath('number', fn (string $n) => str_starts_with($n, 'AUD-'));
 
     $log = AuditLog::query()->where('action', 'settings.updated')->sole();
-    expect($log->new_values)->toBe(['clerk_discount_limit' => 3, 'is_pin_required_refund' => false]);
+    expect($log->new_values)->toBe(['clerk_discount_limit' => 3]);
     $this->getJson('/api/v1/store')->assertJsonPath('clerk_discount_limit', 3);
 });
 

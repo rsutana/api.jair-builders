@@ -1,0 +1,158 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Lookups\Role;
+use App\Services\LookupRegistry;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Rows every store needs in the lookup tables. Run by the lookup migration (so tests have them)
+ * and safe to re-run: existing rows, including names the Owner edited, are left alone.
+ */
+class LookupSeeder extends Seeder
+{
+    /**
+     * table => list of rows. Missing common columns default to: description null, is_active true, is_system true.
+     *
+     * @return array<string, list<array<string, mixed>>>
+     */
+    public static function data(): array
+    {
+        return [
+            'units' => self::rows([
+                ['piece', 'piece'], ['bag', 'bag'], ['box', 'box'], ['can', 'can'], ['kilo', 'kilo', ['allows_decimal' => true]],
+                ['length', 'length'], ['meter', 'meter', ['allows_decimal' => true]], ['roll', 'roll'], ['sheet', 'sheet'],
+            ], ['allows_decimal' => false], system: false),
+            'payment_methods' => self::rows([
+                ['cash', 'Cash', ['behavior' => 'cash', 'is_pos' => true, 'is_account_payment' => true]],
+                ['ewallet', 'GCash / Maya', ['behavior' => 'reference', 'min_reference_length' => 6, 'reference_label' => 'Reference no.', 'is_pos' => true, 'is_account_payment' => true]],
+                ['card', 'Card', ['behavior' => 'reference', 'min_reference_length' => 4, 'reference_label' => 'Approval code', 'is_pos' => true, 'is_account_payment' => false]],
+                ['account', 'Charge to account', ['behavior' => 'account', 'is_pos' => true, 'is_account_payment' => false]],
+                ['check', 'Check', ['behavior' => 'reference', 'min_reference_length' => 0, 'reference_label' => 'Bank and check no.', 'is_pos' => false, 'is_account_payment' => true]],
+                ['bank', 'Bank transfer', ['behavior' => 'reference', 'min_reference_length' => 0, 'reference_label' => 'Reference no.', 'is_pos' => false, 'is_account_payment' => true]],
+            ], ['min_reference_length' => 0, 'reference_label' => null]),
+            'refund_methods' => self::rows([
+                ['cash', 'Cash', ['behavior' => 'cash']],
+                ['original', 'Original method', ['behavior' => 'original']],
+                ['credit', 'Credit to account', ['behavior' => 'credit']],
+            ]),
+            'adjustment_reasons' => self::rows([
+                ['damaged', 'Damaged'], ['expired', 'Expired'], ['theft_or_loss', 'Theft or loss'],
+                ['count_correction', 'Count correction'], ['found_stock', 'Found stock'], ['opening_balance', 'Opening balance'],
+            ]),
+            'adjustment_modes' => self::rows([['count', 'Counted quantity'], ['delta', 'Adjust by ±']]),
+            'authorization_actions' => self::rows([
+                ['discount_over_limit', 'Discount above clerk limit', ['description' => 'Line or whole-sale discount']],
+                ['below_min_price', 'Price below minimum', ['description' => 'Set per product']],
+                ['over_stock', 'Sold over stock', ['description' => 'Product is flagged for review']],
+                ['void', 'Void', ['description' => 'Clerks can only void same-day sales']],
+                ['refund', 'Refund', ['description' => 'Any amount']],
+                ['late_return', 'Return after window', ['description' => 'Window set in counter rules']],
+            ], ['is_pin_required' => true]),
+            'customer_types' => self::rows([['system', 'System'], ['business', 'Business'], ['individual', 'Individual']]),
+            'document_types' => self::rows([
+                ['INV', 'Sales invoice'], ['RET', 'Return'], ['VOID', 'Void'], ['PO', 'Purchase order'], ['GR', 'Goods receipt'],
+                ['ADJ', 'Adjustment'], ['PAY', 'Payment'], ['AUTH', 'Owner authorization'], ['PRC', 'Price change'],
+                ['AUD', 'Settings change'], ['HLD', 'Held sale'],
+            ], ['pad_length' => 5], prefixFromCode: true),
+            'negative_stock_policies' => self::rows([
+                ['override', 'Block, Owner can override', ['description' => 'Recommended. Override needs PIN and a reason.', 'allows_override' => true]],
+                ['block', 'Always block', ['description' => 'Nobody can sell below zero', 'allows_override' => false]],
+            ]),
+            'purchase_order_statuses' => self::rows([
+                ['draft', 'Draft', ['is_receivable' => false]], ['ordered', 'Ordered', ['is_receivable' => true]],
+                ['partially_received', 'Partially received', ['is_receivable' => true]], ['received', 'Received', ['is_receivable' => false]],
+                ['cancelled', 'Cancelled', ['is_receivable' => false]],
+            ]),
+            'sale_statuses' => self::rows([['completed', 'Completed'], ['voided', 'Voided']]),
+            'stock_buckets' => self::rows([['sellable', 'Sellable', ['is_sellable' => true]], ['damaged', 'Damaged', ['is_sellable' => false]]]),
+            'stock_movement_types' => self::rows([
+                ['sale', 'Sale'], ['sale_void', 'Void'], ['return_good', 'Return'], ['return_damaged', 'Return · to Damaged'],
+                ['receipt', 'Receipt'], ['receipt_damaged', 'Receipt · to Damaged'], ['adjustment', 'Adjustment'],
+                ['damaged_restore', 'Damaged → sellable'], ['write_off', 'Write-off'],
+            ]),
+            'permissions' => self::rows(array_map(
+                fn (array $p): array => [$p[0], $p[1], ['group' => $p[2], 'description' => $p[3]]],
+                self::permissions(),
+            )),
+            'roles' => self::rows([
+                ['owner', 'Owner / Admin', ['description' => 'Everything']],
+                ['clerk', 'Sales Clerk', ['description' => 'POS, sales, returns']],
+            ]),
+        ];
+    }
+
+    /**
+     * Every permission the code checks: code, name, group, description.
+     *
+     * @return list<array{0: string, 1: string, 2: string, 3: string}>
+     */
+    public static function permissions(): array
+    {
+        return [
+            ['use-pos', 'Use the point of sale', 'Counter', 'Ring up sales, hold carts, pick customers'],
+            ['view-own-sales', 'See own sales', 'Counter', 'Sales history for sales they rang up'],
+            ['create-returns', 'Take returns', 'Counter', 'Refunds still follow the PIN rules'],
+            ['quick-add-customers', 'Quick-add customers', 'Counter', 'Name and phone only, no credit'],
+            ['view-all-sales', 'See every sale', 'Back office', 'All cashiers'],
+            ['void-past-sales', 'Void sales from earlier days', 'Back office', 'Without it, only same-day sales'],
+            ['view-cost', 'See cost and margins', 'Back office', 'Average cost, margin, stock value, balances'],
+            ['manage-products', 'Manage products and prices', 'Back office', ''],
+            ['manage-stock', 'Adjust stock', 'Back office', 'Adjustments, damaged stock, ledger'],
+            ['manage-purchasing', 'Purchasing and receiving', 'Back office', ''],
+            ['manage-customers', 'Customers and charge accounts', 'Back office', 'Credit limits, payments, statements'],
+            ['view-reports', 'Dashboard and reports', 'Back office', ''],
+            ['manage-users', 'Users and roles', 'Admin', ''],
+            ['manage-settings', 'Settings, lists and backups', 'Admin', ''],
+            ['authorize-overrides', 'Approve overrides', 'Admin', 'Has a PIN; their own overrides are self-approved and logged'],
+        ];
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public static function rolePermissions(): array
+    {
+        return [
+            Role::OWNER => array_column(self::permissions(), 0),
+            Role::CLERK => ['use-pos', 'view-own-sales', 'create-returns', 'quick-add-customers'],
+        ];
+    }
+
+    public function run(): void
+    {
+        $now = now();
+
+        foreach (self::data() as $table => $rows) {
+            DB::table($table)->insertOrIgnore(array_map(fn (array $row): array => [...$row, 'created_at' => $now, 'updated_at' => $now], $rows));
+        }
+
+        foreach (self::rolePermissions() as $role => $permissions) {
+            DB::table('role_permissions')->insertOrIgnore(array_map(fn (string $permission): array => ['role_code' => $role, 'permission_code' => $permission], $permissions));
+        }
+
+        app(LookupRegistry::class)->forget();
+    }
+
+    /**
+     * @param  list<array{0: string, 1: string, 2?: array<string, mixed>}>  $rows
+     * @param  array<string, mixed>  $defaults
+     * @return list<array<string, mixed>>
+     */
+    private static function rows(array $rows, array $defaults = [], bool $system = true, bool $prefixFromCode = false): array
+    {
+        return array_map(fn (array $row, int $index): array => [
+            'code' => $row[0],
+            'name' => $row[1],
+            'description' => null,
+            'sort_order' => $index + 1,
+            'is_active' => true,
+            'is_system' => $system,
+            ...($prefixFromCode ? ['prefix' => $row[0]] : []),
+            ...$defaults,
+            ...($row[2] ?? []),
+        ], $rows, array_keys($rows));
+    }
+}

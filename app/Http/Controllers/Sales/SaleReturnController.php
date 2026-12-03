@@ -29,7 +29,7 @@ class SaleReturnController extends Controller
                 'refund_total' => $priced['total'],
                 'items' => $priced['items'],
                 'required_authorizations' => array_map(fn (RequiredAuthorization $need): array => $need->toArray(), $required),
-                'needs_pin' => $required !== [] && ! $request->user()->isOwner(),
+                'needs_pin' => $required !== [] && ! $request->user()->canAuthorizeOverrides(),
             ]);
         }
 

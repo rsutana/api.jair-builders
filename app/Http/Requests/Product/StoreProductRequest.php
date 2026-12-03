@@ -2,9 +2,8 @@
 
 namespace App\Http\Requests\Product;
 
-use App\Enums\Unit;
+use App\Models\Lookups\Unit;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class StoreProductRequest extends FormRequest
 {
@@ -30,7 +29,7 @@ class StoreProductRequest extends FormRequest
             'name' => ['required', 'string', 'max:160'],
             'category_id' => ['required', 'integer', 'exists:categories,id'],
             'preferred_supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
-            'unit' => ['required', Rule::enum(Unit::class)],
+            'unit' => ['required', Unit::rule()],
             'barcode' => ['nullable', 'string', 'max:64', 'unique:products,barcode'],
             'price' => ['required', 'numeric', 'gt:0', 'max:9999999'],
             'average_cost' => ['nullable', 'numeric', 'gte:0', 'max:9999999'],

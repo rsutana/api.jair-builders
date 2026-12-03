@@ -2,10 +2,11 @@
 
 namespace App\Services;
 
-use App\Enums\PaymentMethod;
-use App\Enums\PurchaseOrderStatus;
-use App\Enums\SaleStatus;
 use App\Models\CustomerPayment;
+use App\Models\Lookups\AuthorizationAction;
+use App\Models\Lookups\PaymentMethod;
+use App\Models\Lookups\PurchaseOrderStatus;
+use App\Models\Lookups\SaleStatus;
 use App\Models\OwnerAuthorization;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
@@ -64,7 +65,7 @@ class DashboardService
                 'product_id' => $row['product']->id,
                 'sku' => $row['product']->sku,
                 'name' => $row['product']->name,
-                'unit' => $row['product']->unit->value,
+                'unit' => $row['product']->unit,
                 'available' => $row['available'],
                 'reorder_level' => (float) $row['product']->reorder_level,
                 'on_order' => $row['on_order'],
@@ -85,7 +86,7 @@ class DashboardService
     {
         return [
             'stock' => Product::query()->where('is_active', true)->whereNotNull('average_cost')->whereRaw('(qty_on_hand - qty_reserved) < reorder_level')->count(),
-            'purchasing' => PurchaseOrder::query()->whereIn('status', [PurchaseOrderStatus::Ordered, PurchaseOrderStatus::PartiallyReceived])->whereDate('due_date', '<=', today())->count(),
+            'purchasing' => PurchaseOrder::query()->whereIn('status', [PurchaseOrderStatus::ORDERED, PurchaseOrderStatus::PARTIALLY_RECEIVED])->whereDate('due_date', '<=', today())->count(),
         ];
     }
 
@@ -100,11 +101,11 @@ class DashboardService
             ->whereColumn('requested_by', '!=', 'authorized_by')->whereDate('created_at', $today)->latest('id')->limit(4)->get();
 
         foreach ($overrides as $auth) {
-            $items[] = ['tag' => 'Override', 'tone' => 'warning', 'title' => $auth->action->label().' · '.($auth->usedFor?->getAttribute('number') ?? ''), 'sub' => $auth->requester->name.' · '.$auth->reason.' · '.$auth->created_at?->format('H:i'), 'link' => '/reports/overrides'];
+            $items[] = ['tag' => 'Override', 'tone' => 'warning', 'title' => AuthorizationAction::label($auth->action).' · '.($auth->usedFor?->getAttribute('number') ?? ''), 'sub' => $auth->requester->name.' · '.$auth->reason.' · '.$auth->created_at?->format('H:i'), 'link' => '/reports/overrides'];
         }
 
         $overStock = SaleLine::query()->with(['product', 'sale'])->where('is_over_stock', true)
-            ->whereHas('sale', fn ($query) => $query->whereDate('created_at', $today)->where('status', SaleStatus::Completed))->limit(3)->get();
+            ->whereHas('sale', fn ($query) => $query->whereDate('created_at', $today)->where('status', SaleStatus::COMPLETED))->limit(3)->get();
 
         foreach ($overStock as $line) {
             $items[] = ['tag' => 'Count', 'tone' => 'warning', 'title' => 'Sold '.$line->product->name.' over stock', 'sub' => 'Count is off; check the rack · '.$line->sale->number, 'link' => '/stock'];
@@ -116,7 +117,7 @@ class DashboardService
             $items[] = ['tag' => 'Damaged', 'tone' => 'error', 'title' => "{$damaged} product(s) waiting in Damaged", 'sub' => 'Write off or return to supplier', 'link' => '/stock'];
         }
 
-        $due = PurchaseOrder::query()->with(['supplier', 'lines'])->whereIn('status', [PurchaseOrderStatus::Ordered, PurchaseOrderStatus::PartiallyReceived])
+        $due = PurchaseOrder::query()->with(['supplier', 'lines'])->whereIn('status', [PurchaseOrderStatus::ORDERED, PurchaseOrderStatus::PARTIALLY_RECEIVED])
             ->whereDate('due_date', '<=', $today)->orderBy('due_date')->limit(3)->get();
 
         foreach ($due as $order) {
@@ -131,11 +132,11 @@ class DashboardService
      */
     private function collectedToday(CarbonImmutable $today): array
     {
-        $sales = Sale::query()->where('status', SaleStatus::Completed)->whereDate('created_at', $today)->get();
+        $sales = Sale::query()->where('status', SaleStatus::COMPLETED)->whereDate('created_at', $today)->get();
         $rows = [];
 
-        foreach (PaymentMethod::cases() as $method) {
-            $rows[] = ['label' => $method === PaymentMethod::Account ? 'Charged to accounts' : $method->label(), 'amount' => round((float) $sales->where('payment_method', $method)->sum('total'), 2)];
+        foreach (PaymentMethod::cached()->filter(fn (PaymentMethod $method): bool => $method->is_pos) as $method) {
+            $rows[] = ['label' => $method->isCharge() ? 'Charged to accounts' : $method->name, 'amount' => round((float) $sales->where('payment_method', $method->code)->sum('total'), 2)];
         }
 
         $rows[] = ['label' => 'Account payments received', 'amount' => round((float) CustomerPayment::query()->whereDate('created_at', $today)->sum('amount'), 2)];

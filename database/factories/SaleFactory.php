@@ -2,9 +2,9 @@
 
 namespace Database\Factories;
 
-use App\Enums\PaymentMethod;
-use App\Enums\SaleStatus;
 use App\Models\Customer;
+use App\Models\Lookups\PaymentMethod;
+use App\Models\Lookups\SaleStatus;
 use App\Models\Sale;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -27,12 +27,12 @@ class SaleFactory extends Factory
             'number' => 'INV-'.now()->year.'-'.fake()->unique()->numerify('9####'),
             'customer_id' => Customer::factory(),
             'cashier_id' => User::factory(),
-            'status' => SaleStatus::Completed,
+            'status' => SaleStatus::COMPLETED,
             'subtotal' => round($total / 1.12, 2),
             'discount_total' => 0,
             'vat_total' => round($total - $total / 1.12, 2),
             'total' => $total,
-            'payment_method' => PaymentMethod::Cash,
+            'payment_method' => PaymentMethod::CASH,
             'balance_due' => 0,
         ];
     }

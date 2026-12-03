@@ -2,14 +2,13 @@
 
 namespace App\Models;
 
-use App\Enums\AuthorizationAction;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
- * @property AuthorizationAction $action
+ * @property string $action
  * @property array<string, mixed>|null $context
  * @property CarbonImmutable $expires_at
  * @property CarbonImmutable|null $used_at
@@ -27,7 +26,6 @@ class OwnerAuthorization extends Model
     protected function casts(): array
     {
         return [
-            'action' => AuthorizationAction::class,
             'context' => 'array',
             'amount' => 'decimal:2',
             'expires_at' => 'datetime',

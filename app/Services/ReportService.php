@@ -2,13 +2,14 @@
 
 namespace App\Services;
 
-use App\Enums\PaymentMethod;
-use App\Enums\PurchaseOrderStatus;
-use App\Enums\SaleStatus;
 use App\Exceptions\BusinessRuleException;
 use App\Models\Category;
 use App\Models\Customer;
 use App\Models\GoodsReceipt;
+use App\Models\Lookups\AuthorizationAction;
+use App\Models\Lookups\PaymentMethod;
+use App\Models\Lookups\PurchaseOrderStatus;
+use App\Models\Lookups\SaleStatus;
 use App\Models\OwnerAuthorization;
 use App\Models\Product;
 use App\Models\PurchaseOrderLine;
@@ -99,7 +100,7 @@ class ReportService
     private function salesSummary(CarbonImmutable $from, CarbonImmutable $to): array
     {
         $byDay = $from->diffInDays($to) <= 31;
-        $sales = Sale::query()->where('status', SaleStatus::Completed)->whereBetween('created_at', [$from->startOfDay(), $to->endOfDay()])->get();
+        $sales = Sale::query()->where('status', SaleStatus::COMPLETED)->whereBetween('created_at', [$from->startOfDay(), $to->endOfDay()])->get();
         $lines = $this->figures->lines($from, $to);
         $rows = [];
         $cursor = $from;
@@ -197,7 +198,7 @@ class ReportService
             'product' => $product->name,
             'sku' => $product->sku,
             'on_hand' => (float) $product->qty_on_hand,
-            'unit' => $product->unit->value,
+            'unit' => $product->unit,
             'cost' => $product->average_cost !== null ? (float) $product->average_cost : null,
             'value' => round((float) $product->qty_on_hand * (float) ($product->average_cost ?? 0), 2),
             'share' => $total > 0 ? round((float) $product->qty_on_hand * (float) ($product->average_cost ?? 0) / $total * 100, 1) : null,
@@ -228,7 +229,7 @@ class ReportService
         $rows = array_map(fn (array $row): array => [
             'product' => $row['product']->name,
             'available' => $row['available'],
-            'unit' => $row['product']->unit->value,
+            'unit' => $row['product']->unit,
             'reorder_at' => (float) $row['product']->reorder_level,
             'max_stock' => (float) $row['product']->max_stock,
             'on_order' => $row['on_order'],
@@ -268,7 +269,7 @@ class ReportService
             ->get()
             ->map(fn (OwnerAuthorization $auth): array => [
                 'when' => $auth->created_at?->format('M j H:i'),
-                'action' => $auth->action->label(),
+                'action' => AuthorizationAction::label($auth->action),
                 'document' => $auth->usedFor?->getAttribute('number') ?? '—',
                 'clerk' => $auth->requester->name,
                 'authorized_by' => $auth->authorizer->name,
@@ -276,7 +277,7 @@ class ReportService
                 'amount' => $auth->amount !== null ? (float) $auth->amount : null,
             ])->values()->all();
 
-        $voids = Sale::query()->where('status', SaleStatus::Voided)->whereBetween('voided_at', [$from->startOfDay(), $to->endOfDay()])->count();
+        $voids = Sale::query()->where('status', SaleStatus::VOIDED)->whereBetween('voided_at', [$from->startOfDay(), $to->endOfDay()])->count();
 
         return [
             'description' => 'Every action an Owner approved, with who asked, who approved and the reason.',
@@ -305,7 +306,7 @@ class ReportService
         $rows = Customer::query()->where('credit_limit', '>', 0)->orWhereHas('sales', fn ($query) => $query->where('balance_due', '>', 0))->orderBy('name')->get()
             ->map(function (Customer $customer) use ($today): array {
                 $buckets = ['current' => 0.0, 'late_30' => 0.0, 'late_60' => 0.0, 'late_over' => 0.0];
-                Sale::query()->where('customer_id', $customer->id)->where('status', SaleStatus::Completed)->where('payment_method', PaymentMethod::Account)->where('balance_due', '>', 0)->get()
+                Sale::query()->where('customer_id', $customer->id)->where('status', SaleStatus::COMPLETED)->whereIn('payment_method', PaymentMethod::chargeCodes())->where('balance_due', '>', 0)->get()
                     ->each(function (Sale $sale) use (&$buckets, $today): void {
                         $late = $sale->due_date !== null ? (int) $sale->due_date->diffInDays($today, false) : 0;
                         $key = match (true) {
@@ -346,7 +347,7 @@ class ReportService
     {
         $receipts = GoodsReceipt::query()->whereBetween('created_at', [$from->startOfDay(), $to->endOfDay()])->get()->groupBy('supplier_id');
         $open = PurchaseOrderLine::query()->with('purchaseOrder')
-            ->whereHas('purchaseOrder', fn ($query) => $query->whereIn('status', [PurchaseOrderStatus::Ordered, PurchaseOrderStatus::PartiallyReceived]))
+            ->whereHas('purchaseOrder', fn ($query) => $query->whereIn('status', [PurchaseOrderStatus::ORDERED, PurchaseOrderStatus::PARTIALLY_RECEIVED]))
             ->get()->groupBy(fn (PurchaseOrderLine $line): int => $line->purchaseOrder->supplier_id);
 
         $rows = Supplier::query()->orderBy('name')->get()->map(fn (Supplier $supplier): array => [

@@ -2,13 +2,12 @@
 
 namespace App\Services;
 
-use App\Enums\Unit;
 use App\Models\Category;
+use App\Models\Lookups\Unit;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 
 class ProductImportService
 {
@@ -82,7 +81,7 @@ class ProductImportService
                 'sku' => ['required', 'string', 'max:40', 'regex:/^[A-Z0-9-]+$/'],
                 'name' => ['required', 'string', 'max:160'],
                 'category_id' => ['required'],
-                'unit' => ['required', Rule::enum(Unit::class)],
+                'unit' => ['required', Unit::rule()],
                 'price' => ['required', 'numeric', 'gt:0'],
                 'average_cost' => ['nullable', 'numeric', 'gte:0'],
                 'min_price' => ['nullable', 'numeric', 'gt:0', 'lte:price'],

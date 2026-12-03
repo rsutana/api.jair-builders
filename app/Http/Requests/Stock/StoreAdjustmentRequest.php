@@ -2,8 +2,8 @@
 
 namespace App\Http\Requests\Stock;
 
-use App\Enums\AdjustmentMode;
-use App\Enums\AdjustmentReason;
+use App\Models\Lookups\AdjustmentMode;
+use App\Models\Lookups\AdjustmentReason;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -23,9 +23,9 @@ class StoreAdjustmentRequest extends FormRequest
     {
         return [
             'product_id' => ['required', 'integer', 'exists:products,id'],
-            'mode' => ['required', Rule::enum(AdjustmentMode::class)],
-            'qty' => ['required', 'numeric', 'between:-9999999,9999999', Rule::when($this->input('mode') === AdjustmentMode::Count->value, ['gte:0'])],
-            'reason' => ['required', Rule::enum(AdjustmentReason::class)],
+            'mode' => ['required', AdjustmentMode::rule()],
+            'qty' => ['required', 'numeric', 'between:-9999999,9999999', Rule::when($this->input('mode') === AdjustmentMode::COUNT, ['gte:0'])],
+            'reason' => ['required', AdjustmentReason::rule()],
             'note' => ['nullable', 'string', 'max:200'],
         ];
     }

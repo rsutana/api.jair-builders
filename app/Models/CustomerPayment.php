@@ -2,13 +2,12 @@
 
 namespace App\Models;
 
-use App\Enums\CustomerPaymentMethod;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * @property CustomerPaymentMethod $method
+ * @property string $method
  */
 class CustomerPayment extends Model
 {
@@ -24,7 +23,6 @@ class CustomerPayment extends Model
     {
         return [
             'amount' => 'decimal:2',
-            'method' => CustomerPaymentMethod::class,
         ];
     }
 

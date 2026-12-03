@@ -2,14 +2,13 @@
 
 namespace App\Models;
 
-use App\Enums\CustomerType;
 use Database\Factories\CustomerFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * @property CustomerType $type
+ * @property string $type
  */
 class Customer extends Model
 {
@@ -27,7 +26,6 @@ class Customer extends Model
     protected function casts(): array
     {
         return [
-            'type' => CustomerType::class,
             'credit_limit' => 'decimal:2',
             'terms_days' => 'integer',
             'is_system' => 'boolean',

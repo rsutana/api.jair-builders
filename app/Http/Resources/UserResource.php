@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Lookups\Role;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -22,8 +23,8 @@ class UserResource extends JsonResource
             'initials' => $this->initials(),
             'username' => $this->username,
             'email' => $this->email,
-            'role' => $this->role->value,
-            'role_label' => $this->role->label(),
+            'role' => $this->role,
+            'role_label' => Role::label($this->role),
             'is_active' => $this->is_active,
             'has_pin' => $this->pin !== null,
             'must_change_password' => $this->must_change_password,

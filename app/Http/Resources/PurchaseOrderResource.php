@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Lookups\PurchaseOrderStatus;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderLine;
 use Illuminate\Http\Request;
@@ -23,8 +24,8 @@ class PurchaseOrderResource extends JsonResource
         return [
             'id' => $this->id,
             'number' => $this->number,
-            'status' => $this->status->value,
-            'status_label' => $this->status->label(),
+            'status' => $this->status,
+            'status_label' => PurchaseOrderStatus::label($this->status),
             'supplier' => $this->whenLoaded('supplier', fn (): array => ['id' => $this->supplier->id, 'name' => $this->supplier->name]),
             'ordered_at' => $this->ordered_at?->toIso8601String(),
             'due_date' => $this->due_date?->toDateString(),
@@ -37,7 +38,7 @@ class PurchaseOrderResource extends JsonResource
                 'product_id' => $line->product_id,
                 'sku' => $line->product->sku,
                 'name' => $line->product->name,
-                'unit' => $line->product->unit->value,
+                'unit' => $line->product->unit,
                 'is_decimal_qty' => $line->product->is_decimal_qty,
                 'qty_ordered' => (float) $line->qty_ordered,
                 'unit_cost' => (float) $line->unit_cost,

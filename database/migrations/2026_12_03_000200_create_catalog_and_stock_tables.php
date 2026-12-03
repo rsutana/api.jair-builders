@@ -36,7 +36,8 @@ return new class extends Migration
             $table->string('name');
             $table->foreignId('category_id')->constrained();
             $table->foreignId('preferred_supplier_id')->nullable()->constrained('suppliers')->nullOnDelete();
-            $table->string('unit');
+            $table->string('unit', 40);
+            $table->foreign('unit')->references('code')->on('units')->cascadeOnUpdate();
             $table->string('barcode')->nullable()->unique();
             $table->decimal('price', 12, 2);
             $table->decimal('wholesale_price', 12, 2)->nullable();
@@ -69,8 +70,10 @@ return new class extends Migration
         Schema::create('stock_movements', function (Blueprint $table) {
             $table->id();
             $table->foreignId('product_id')->constrained()->cascadeOnDelete();
-            $table->string('type');
-            $table->string('bucket');
+            $table->string('type', 40);
+            $table->foreign('type')->references('code')->on('stock_movement_types')->cascadeOnUpdate();
+            $table->string('bucket', 40);
+            $table->foreign('bucket')->references('code')->on('stock_buckets')->cascadeOnUpdate();
             $table->decimal('qty_change', 12, 3);
             $table->decimal('balance_after', 12, 3);
             $table->decimal('unit_cost', 12, 4)->nullable();
@@ -87,12 +90,14 @@ return new class extends Migration
             $table->id();
             $table->string('number')->unique();
             $table->foreignId('product_id')->constrained();
-            $table->string('mode');
+            $table->string('mode', 40);
+            $table->foreign('mode')->references('code')->on('adjustment_modes')->cascadeOnUpdate();
             $table->decimal('counted_qty', 12, 3)->nullable();
             $table->decimal('qty_before', 12, 3);
             $table->decimal('qty_change', 12, 3);
             $table->decimal('qty_after', 12, 3);
-            $table->string('reason');
+            $table->string('reason', 40);
+            $table->foreign('reason')->references('code')->on('adjustment_reasons')->cascadeOnUpdate();
             $table->string('note')->nullable();
             $table->foreignId('user_id')->constrained();
             $table->timestamps();

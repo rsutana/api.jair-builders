@@ -3,13 +3,13 @@
 namespace App\Services;
 
 use App\Data\RequiredAuthorization;
-use App\Enums\AuthorizationAction;
-use App\Enums\DocumentType;
-use App\Enums\PaymentMethod;
-use App\Enums\RefundMethod;
-use App\Enums\StockBucket;
-use App\Enums\StockMovementType;
 use App\Exceptions\BusinessRuleException;
+use App\Models\Lookups\AuthorizationAction;
+use App\Models\Lookups\DocumentType;
+use App\Models\Lookups\PaymentMethod;
+use App\Models\Lookups\RefundMethod;
+use App\Models\Lookups\StockBucket;
+use App\Models\Lookups\StockMovementType;
 use App\Models\Sale;
 use App\Models\SaleLine;
 use App\Models\SaleReturn;
@@ -57,7 +57,7 @@ class ReturnService
 
             if ($good + $damaged > $line->returnableQty() + 0.0005) {
                 throw new BusinessRuleException(
-                    "Only {$line->returnableQty()} {$line->product->unit->value} of {$line->product->name} can still be returned.",
+                    "Only {$line->returnableQty()} {$line->product->unit} of {$line->product->name} can still be returned.",
                     ["lines.{$index}.qty_good" => ['More than was sold.']],
                 );
             }
@@ -88,14 +88,14 @@ class ReturnService
     {
         $required = [];
 
-        if ($this->settings->isPinRequired(AuthorizationAction::Refund)) {
-            $required[] = new RequiredAuthorization(AuthorizationAction::Refund, 'Refund ₱'.number_format($amount, 2)." from {$sale->number}.", saleId: $sale->id, thresholds: ['amount' => $amount], amount: $amount);
+        if (AuthorizationAction::requiresPin(AuthorizationAction::REFUND)) {
+            $required[] = new RequiredAuthorization(AuthorizationAction::REFUND, 'Refund ₱'.number_format($amount, 2)." from {$sale->number}.", saleId: $sale->id, thresholds: ['amount' => $amount], amount: $amount);
         }
 
         $window = $this->settings->current()->return_window_days;
 
-        if ($sale->created_at !== null && $sale->created_at->copy()->startOfDay()->addDays($window)->isBefore(today()) && $this->settings->isPinRequired(AuthorizationAction::LateReturn)) {
-            $required[] = new RequiredAuthorization(AuthorizationAction::LateReturn, "{$sale->number} is past the {$window}-day return window.", saleId: $sale->id);
+        if ($sale->created_at !== null && $sale->created_at->copy()->startOfDay()->addDays($window)->isBefore(today()) && AuthorizationAction::requiresPin(AuthorizationAction::LATE_RETURN)) {
+            $required[] = new RequiredAuthorization(AuthorizationAction::LATE_RETURN, "{$sale->number} is past the {$window}-day return window.", saleId: $sale->id);
         }
 
         return $required;
@@ -109,14 +109,17 @@ class ReturnService
         return DB::transaction(function () use ($user, $sale, $data): SaleReturn {
             $sale = Sale::query()->lockForUpdate()->findOrFail($sale->id);
             $priced = $this->price($sale, $data['lines']);
-            $method = RefundMethod::from($data['refund_method']);
+            $method = $data['refund_method'];
 
-            if ($method === RefundMethod::Credit && $sale->payment_method !== PaymentMethod::Account) {
+            $refund = RefundMethod::option($method);
+            $isChargeSale = PaymentMethod::option($sale->payment_method)->isCharge();
+
+            if ($refund->behavior === RefundMethod::BEHAVIOR_CREDIT && ! $isChargeSale) {
                 throw new BusinessRuleException('Credit to account is only for charge sales.', ['refund_method' => ['Pick cash or original method.']]);
             }
 
             $return = SaleReturn::query()->create([
-                'number' => $this->numbers->next(DocumentType::SaleReturn),
+                'number' => $this->numbers->next(DocumentType::SALE_RETURN),
                 'sale_id' => $sale->id,
                 'user_id' => $user->id,
                 'reason' => $data['reason'],
@@ -138,15 +141,15 @@ class ReturnService
                 $line->increment('qty_returned', $row['good'] + $row['damaged']);
 
                 if ($row['good'] > 0) {
-                    $this->stock->move($line->product, StockMovementType::ReturnGood, StockBucket::Sellable, $row['good'], $user, $return, $return->number, $data['reason']);
+                    $this->stock->move($line->product, StockMovementType::RETURN_GOOD, StockBucket::SELLABLE, $row['good'], $user, $return, $return->number, $data['reason']);
                 }
 
                 if ($row['damaged'] > 0) {
-                    $this->stock->move($line->product, StockMovementType::ReturnDamaged, StockBucket::Damaged, $row['damaged'], $user, $return, $return->number, $data['reason']);
+                    $this->stock->move($line->product, StockMovementType::RETURN_DAMAGED, StockBucket::DAMAGED, $row['damaged'], $user, $return, $return->number, $data['reason']);
                 }
             }
 
-            $creditToAccount = $sale->payment_method === PaymentMethod::Account && $method !== RefundMethod::Cash;
+            $creditToAccount = $isChargeSale && $refund->behavior !== RefundMethod::BEHAVIOR_CASH;
 
             $sale->update([
                 'returned_total' => round((float) $sale->returned_total + $priced['total'], 2),

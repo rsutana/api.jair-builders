@@ -5,10 +5,10 @@ namespace App\Services;
 use App\Data\QuoteLine;
 use App\Data\RequiredAuthorization;
 use App\Data\SaleQuote;
-use App\Enums\AuthorizationAction;
-use App\Enums\NegativeStockPolicy;
 use App\Exceptions\BusinessRuleException;
 use App\Models\Customer;
+use App\Models\Lookups\AuthorizationAction;
+use App\Models\Lookups\NegativeStockPolicy;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
@@ -65,7 +65,7 @@ class PricingService
             $seen[$product->id] = true;
 
             if (! $product->is_decimal_qty && floor($qty) !== $qty) {
-                throw new BusinessRuleException("{$product->name} is sold in whole {$product->unit->value}s.", ["lines.{$index}.qty" => ['Whole numbers only.']]);
+                throw new BusinessRuleException("{$product->name} is sold in whole {$product->unit}s.", ["lines.{$index}.qty" => ['Whole numbers only.']]);
             }
 
             $unitPrice = $this->unitPrice($product, $qty);
@@ -76,9 +76,9 @@ class PricingService
             $isOverStock = $qty > $product->availableQty() + 0.0005;
             $isBelowMin = $discountPct > 0 && $effective + 0.0001 < (float) $product->min_price;
 
-            if ($discountPct > $clerkLimit && $this->settings->isPinRequired(AuthorizationAction::DiscountOverLimit)) {
+            if ($discountPct > $clerkLimit && AuthorizationAction::requiresPin(AuthorizationAction::DISCOUNT_OVER_LIMIT)) {
                 $required[] = new RequiredAuthorization(
-                    AuthorizationAction::DiscountOverLimit,
+                    AuthorizationAction::DISCOUNT_OVER_LIMIT,
                     "{$this->pct($discountPct)} discount on {$product->name} (₱".number_format($discountAmount, 2).' off). Clerk limit is '.$this->pct($clerkLimit).'.',
                     productId: $product->id,
                     thresholds: ['discount_pct' => $discountPct],
@@ -86,9 +86,9 @@ class PricingService
                 );
             }
 
-            if ($isBelowMin && $this->settings->isPinRequired(AuthorizationAction::BelowMinPrice)) {
+            if ($isBelowMin && AuthorizationAction::requiresPin(AuthorizationAction::BELOW_MIN_PRICE)) {
                 $required[] = new RequiredAuthorization(
-                    AuthorizationAction::BelowMinPrice,
+                    AuthorizationAction::BELOW_MIN_PRICE,
                     "{$product->name} at ₱".number_format($effective, 2).' is below the minimum price of ₱'.number_format((float) $product->min_price, 2).'.',
                     productId: $product->id,
                     thresholds: ['discount_pct' => $discountPct],
@@ -97,13 +97,13 @@ class PricingService
             }
 
             if ($isOverStock) {
-                $message = "Sell {$this->qty($qty)} {$product->unit->value} of {$product->name} with only {$this->qty($product->availableQty())} available.";
+                $message = "Sell {$this->qty($qty)} {$product->unit} of {$product->name} with only {$this->qty($product->availableQty())} available.";
 
-                if ($settings->negative_stock_policy === NegativeStockPolicy::Block) {
+                if (! NegativeStockPolicy::option($settings->negative_stock_policy)->allows_override) {
                     $blocked[] = $message.' Selling below zero is turned off.';
-                } elseif ($this->settings->isPinRequired(AuthorizationAction::OverStock)) {
+                } elseif (AuthorizationAction::requiresPin(AuthorizationAction::OVER_STOCK)) {
                     $required[] = new RequiredAuthorization(
-                        AuthorizationAction::OverStock,
+                        AuthorizationAction::OVER_STOCK,
                         $message.' Stock will be flagged for review.',
                         productId: $product->id,
                         thresholds: ['qty' => $qty],

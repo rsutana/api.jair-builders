@@ -1,0 +1,96 @@
+<?php
+
+use App\Models\Customer;
+use App\Models\Lookups\DocumentType;
+use App\Models\Product;
+use App\Services\DocumentNumberService;
+
+beforeEach(function () {
+    seedStore();
+    $this->owner = actingAsOwner();
+});
+
+it('lists every lookup with its rows and edit rules', function () {
+    $this->getJson('/api/v1/lookups')
+        ->assertOk()
+        ->assertJsonPath('units.allows_create', true)
+        ->assertJsonPath('sale-statuses.allows_create', false)
+        ->assertJsonPath('roles.allows_create', false)
+        ->assertJsonPath('payment-methods.system_locked_fields', ['behavior'])
+        ->assertJsonFragment(['code' => 'ewallet', 'name' => 'GCash / Maya', 'behavior' => 'reference', 'min_reference_length' => 6]);
+});
+
+it('lets the owner add a unit and use it on a product', function () {
+    $this->postJson('/api/v1/lookups/units', ['name' => 'Cubic meter', 'allows_decimal' => true])
+        ->assertCreated()
+        ->assertJsonPath('code', 'cubic_meter')
+        ->assertJsonPath('is_system', false);
+
+    $product = Product::factory()->create();
+    $this->patchJson("/api/v1/products/{$product->id}", ['unit' => 'cubic_meter'])->assertOk()->assertJsonPath('unit', 'cubic_meter');
+    $this->patchJson("/api/v1/products/{$product->id}", ['unit' => 'gallon'])->assertJsonValidationErrors(['unit']);
+});
+
+it('renames system entries everywhere they are shown', function () {
+    $this->patchJson('/api/v1/lookups/payment-methods/ewallet', ['name' => 'GCash'])->assertOk();
+
+    $this->postJson('/api/v1/sales', [
+        'customer_id' => Customer::walkIn()->id, 'lines' => [cartLine(Product::factory()->withStock(5)->create(), 1)],
+        'payment_method' => 'ewallet', 'payment_reference' => '123456',
+    ])->assertCreated()->assertJsonPath('payment_method_label', 'GCash');
+});
+
+it('protects system entries: no delete, no behavior change, no turning off fixed lists', function () {
+    $this->deleteJson('/api/v1/lookups/payment-methods/cash')->assertUnprocessable();
+    $this->patchJson('/api/v1/lookups/payment-methods/cash', ['behavior' => 'reference'])->assertUnprocessable();
+    $this->patchJson('/api/v1/lookups/sale-statuses/voided', ['is_active' => false])->assertUnprocessable();
+    $this->postJson('/api/v1/lookups/sale-statuses', ['name' => 'Pending'])->assertUnprocessable();
+    $this->patchJson('/api/v1/lookups/sale-statuses/voided', ['code' => 'gone'])->assertJsonValidationErrors(['code']);
+});
+
+it('refuses to delete an entry that is in use, but deletes an unused one', function () {
+    $this->postJson('/api/v1/lookups/units', ['name' => 'Bundle'])->assertCreated();
+    Product::factory()->create(['unit' => 'bundle']);
+    $this->deleteJson('/api/v1/lookups/units/bundle')->assertUnprocessable();
+
+    $this->postJson('/api/v1/lookups/units', ['name' => 'Pail'])->assertCreated();
+    $this->deleteJson('/api/v1/lookups/units/pail')->assertNoContent();
+});
+
+it('accepts a new reference-type payment method at the POS with its own minimum', function () {
+    $this->postJson('/api/v1/lookups/payment-methods', [
+        'name' => 'Bank QR', 'behavior' => 'reference', 'min_reference_length' => 8, 'reference_label' => 'QR reference', 'is_pos' => true, 'is_account_payment' => false,
+    ])->assertCreated();
+    $line = [cartLine(Product::factory()->withStock(5)->create(), 1)];
+
+    $this->postJson('/api/v1/sales', ['customer_id' => Customer::walkIn()->id, 'lines' => $line, 'payment_method' => 'bank_qr', 'payment_reference' => '1234567'])
+        ->assertUnprocessable()->assertJsonValidationErrors(['payment_reference']);
+    $this->postJson('/api/v1/sales', ['customer_id' => Customer::walkIn()->id, 'lines' => $line, 'payment_method' => 'bank_qr', 'payment_reference' => '12345678'])
+        ->assertCreated()->assertJsonPath('payment_method_label', 'Bank QR');
+});
+
+it('turns off a PIN rule through its authorization action', function () {
+    $product = Product::factory()->priced(285, 245, 200)->withStock(100)->create();
+    $this->actingAs(makeClerk());
+    $quote = fn () => $this->postJson('/api/v1/pos/quote', ['customer_id' => Customer::walkIn()->id, 'lines' => [cartLine($product, 1, 10)]]);
+
+    $quote()->assertJsonPath('needs_pin', true);
+
+    $this->actingAs($this->owner)->patchJson('/api/v1/lookups/authorization-actions/discount_over_limit', ['is_pin_required' => false])->assertOk();
+    $this->actingAs(makeClerk());
+    $quote()->assertJsonPath('needs_pin', false);
+});
+
+it('numbers documents with the edited prefix and padding', function () {
+    $this->patchJson('/api/v1/lookups/document-types/INV', ['prefix' => 'SI', 'pad_length' => 6])->assertOk();
+
+    expect(app(DocumentNumberService::class)->next(DocumentType::INVOICE))->toBe('SI-'.now()->year.'-000001');
+});
+
+it('keeps the list editor owner-only', function () {
+    actingAsClerk();
+
+    $this->getJson('/api/v1/lookups')->assertOk();
+    $this->postJson('/api/v1/lookups/units', ['name' => 'Bundle'])->assertForbidden();
+    $this->patchJson('/api/v1/lookups/units/bag', ['name' => 'Sack'])->assertForbidden();
+});

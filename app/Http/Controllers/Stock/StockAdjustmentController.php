@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers\Stock;
 
-use App\Enums\AdjustmentMode;
-use App\Enums\AdjustmentReason;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Stock\StoreAdjustmentRequest;
 use App\Http\Resources\StockAdjustmentResource;
@@ -23,9 +21,9 @@ class StockAdjustmentController extends Controller
         $adjustment = $this->adjustments->adjust(
             $request->user(),
             Product::query()->findOrFail((int) $data['product_id']),
-            AdjustmentMode::from($data['mode']),
+            $data['mode'],
             (float) $data['qty'],
-            AdjustmentReason::from($data['reason']),
+            $data['reason'],
             $data['note'] ?? null,
         );
 

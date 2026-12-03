@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Product;
 
-use App\Enums\Unit;
+use App\Models\Lookups\Unit;
 use App\Models\Product;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -28,7 +28,7 @@ class UpdateProductRequest extends FormRequest
             'name' => ['sometimes', 'string', 'max:160'],
             'category_id' => ['sometimes', 'integer', 'exists:categories,id'],
             'preferred_supplier_id' => ['sometimes', 'nullable', 'integer', 'exists:suppliers,id'],
-            'unit' => ['sometimes', Rule::enum(Unit::class)],
+            'unit' => ['sometimes', Unit::rule()],
             'barcode' => ['sometimes', 'nullable', 'string', 'max:64', Rule::unique('products', 'barcode')->ignore($product->id)],
             'wholesale_price' => ['sometimes', 'nullable', 'numeric', 'gt:0', 'lt:'.(float) $product->price],
             'wholesale_min_qty' => ['sometimes', 'nullable', 'required_with:wholesale_price', 'numeric', 'gt:1'],

@@ -2,14 +2,13 @@
 
 namespace App\Models;
 
-use App\Enums\PurchaseOrderStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * @property PurchaseOrderStatus $status
+ * @property string $status
  * @property CarbonImmutable|null $ordered_at
  * @property CarbonImmutable|null $due_date
  */
@@ -26,7 +25,6 @@ class PurchaseOrder extends Model
     protected function casts(): array
     {
         return [
-            'status' => PurchaseOrderStatus::class,
             'ordered_at' => 'datetime',
             'due_date' => 'date',
             'total' => 'decimal:2',

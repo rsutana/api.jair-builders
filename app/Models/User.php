@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
-use App\Enums\UserRole;
+use App\Models\Lookups\Role;
 use Carbon\CarbonImmutable;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -19,7 +20,7 @@ use Illuminate\Notifications\Notifiable;
  * @property string|null $email
  * @property string $password
  * @property string|null $pin
- * @property UserRole $role
+ * @property string $role
  * @property bool $is_active
  * @property bool $must_change_password
  * @property CarbonImmutable|null $last_login_at
@@ -45,48 +46,41 @@ class User extends Authenticatable implements CanResetPassword
             'last_login_at' => 'datetime',
             'password' => 'hashed',
             'pin' => 'hashed',
-            'role' => UserRole::class,
             'is_active' => 'boolean',
             'must_change_password' => 'boolean',
         ];
     }
 
-    public function isOwner(): bool
-    {
-        return $this->role === UserRole::Owner;
-    }
-
-    public function isClerk(): bool
-    {
-        return $this->role === UserRole::Clerk;
-    }
-
     /**
-     * Abilities the frontend uses to shape menus. The API enforces each one separately.
+     * Permission codes from the user's role (`roles` + `role_permissions`). The API enforces
+     * each one through a gate; the frontend reads the same list from GET /me.
      *
      * @return list<string>
      */
     public function permissions(): array
     {
-        $clerk = ['use-pos', 'view-own-sales', 'create-returns', 'quick-add-customers'];
+        return $this->is_active ? Role::permissionsFor($this->role) : [];
+    }
 
-        if (! $this->isOwner()) {
-            return $clerk;
-        }
+    public function hasPermission(string $permission): bool
+    {
+        return in_array($permission, $this->permissions(), true);
+    }
 
-        return [
-            ...$clerk,
-            'view-all-sales',
-            'view-cost',
-            'manage-products',
-            'manage-stock',
-            'manage-purchasing',
-            'manage-customers',
-            'view-reports',
-            'manage-users',
-            'manage-settings',
-            'authorize-overrides',
-        ];
+    /**
+     * Holds an override PIN; their own overrides are self-approved and logged.
+     */
+    public function canAuthorizeOverrides(): bool
+    {
+        return $this->hasPermission('authorize-overrides');
+    }
+
+    /**
+     * @return BelongsTo<Role, $this>
+     */
+    public function roleRecord(): BelongsTo
+    {
+        return $this->belongsTo(Role::class, 'role', 'code');
     }
 
     public function initials(): string

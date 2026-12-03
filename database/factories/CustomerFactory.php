@@ -2,8 +2,8 @@
 
 namespace Database\Factories;
 
-use App\Enums\CustomerType;
 use App\Models\Customer;
+use App\Models\Lookups\CustomerType;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -18,7 +18,7 @@ class CustomerFactory extends Factory
     {
         return [
             'name' => fake()->company(),
-            'type' => CustomerType::Business,
+            'type' => CustomerType::BUSINESS,
             'phone' => fake()->numerify('09## ### ####'),
             'credit_limit' => 0,
             'terms_days' => 0,
@@ -31,7 +31,7 @@ class CustomerFactory extends Factory
     {
         return $this->state(fn (array $attributes): array => [
             'name' => 'Walk-in Customer',
-            'type' => CustomerType::System,
+            'type' => CustomerType::SYSTEM,
             'phone' => null,
             'is_system' => true,
         ]);

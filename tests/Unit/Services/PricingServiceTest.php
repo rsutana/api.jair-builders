@@ -1,8 +1,8 @@
 <?php
 
-use App\Enums\AuthorizationAction;
 use App\Exceptions\BusinessRuleException;
 use App\Models\Customer;
+use App\Models\Lookups\AuthorizationAction;
 use App\Models\Product;
 use App\Services\PricingService;
 
@@ -63,7 +63,7 @@ it('needs the Owner PIN for discounts above the clerk limit', function () {
 
     $required = quote([['product_id' => $product->id, 'qty' => 10, 'discount_pct' => 10]])->required;
     expect($required)->toHaveCount(1)
-        ->and($required[0]->action)->toBe(AuthorizationAction::DiscountOverLimit)
+        ->and($required[0]->action)->toBe(AuthorizationAction::DISCOUNT_OVER_LIMIT)
         ->and($required[0]->thresholds)->toBe(['discount_pct' => 10.0]);
 });
 
@@ -72,7 +72,7 @@ it('needs the Owner PIN when a discount goes below the minimum price', function 
 
     $required = quote([['product_id' => $product->id, 'qty' => 1, 'discount_pct' => 2]])->required;
 
-    expect(collect($required)->pluck('action')->all())->toBe([AuthorizationAction::BelowMinPrice]);
+    expect(collect($required)->pluck('action')->all())->toBe([AuthorizationAction::BELOW_MIN_PRICE]);
 });
 
 it('flags selling over the available quantity, counting held stock as taken', function () {
@@ -81,7 +81,7 @@ it('flags selling over the available quantity, counting held stock as taken', fu
     $quote = quote([['product_id' => $lumber->id, 'qty' => 7]]);
 
     expect($quote->lines[0]->isOverStock)->toBeTrue()
-        ->and($quote->required[0]->action)->toBe(AuthorizationAction::OverStock);
+        ->and($quote->required[0]->action)->toBe(AuthorizationAction::OVER_STOCK);
 });
 
 it('blocks over-stock sales outright when the policy says always block', function () {
@@ -94,7 +94,7 @@ it('blocks over-stock sales outright when the policy says always block', functio
 });
 
 it('skips a PIN rule the Owner switched off', function () {
-    seedSettings(['is_pin_required_discount' => false]);
+    AuthorizationAction::query()->findOrFail(AuthorizationAction::DISCOUNT_OVER_LIMIT)->update(['is_pin_required' => false]);
     $product = Product::factory()->priced(285, 245, 200)->withStock(100)->create();
 
     expect(quote([['product_id' => $product->id, 'qty' => 1, 'discount_pct' => 10]])->required)->toBe([]);

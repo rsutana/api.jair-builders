@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Lookups\AuthorizationAction;
 use App\Models\OwnerAuthorization;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -19,8 +20,8 @@ class OwnerAuthorizationResource extends JsonResource
         return [
             'id' => $this->id,
             'number' => $this->number,
-            'action' => $this->action->value,
-            'action_label' => $this->action->label(),
+            'action' => $this->action,
+            'action_label' => AuthorizationAction::label($this->action),
             'reason' => $this->reason,
             'context' => $this->context,
             'amount' => $this->amount !== null ? (float) $this->amount : null,

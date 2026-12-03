@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Enums\DocumentType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdateSettingsRequest;
 use App\Http\Resources\StoreSettingResource;
+use App\Models\Lookups\DocumentType;
 use App\Services\AuditService;
 use App\Services\DocumentNumberService;
 use App\Services\SettingsService;
@@ -20,7 +20,7 @@ class SettingsController extends Controller
     {
         $row = $this->settings->current();
         $changes = array_filter($request->validated(), fn (mixed $value, string $key): bool => $row->getAttribute($key) != $value, ARRAY_FILTER_USE_BOTH);
-        $old = array_map(fn (mixed $value): mixed => $value instanceof \BackedEnum ? $value->value : $value, $row->only(array_keys($changes)));
+        $old = $row->only(array_keys($changes));
 
         $row->update($changes);
         $this->settings->forget();
@@ -33,10 +33,10 @@ class SettingsController extends Controller
     {
         abort_unless($request->user()->can('manage-settings'), 403);
 
-        return response()->json(array_map(fn (DocumentType $type): array => [
-            'type' => $type->value,
-            'label' => $type->label(),
-            'next' => $numbers->peek($type),
-        ], DocumentType::cases()));
+        return response()->json(DocumentType::cached()->map(fn (DocumentType $type): array => [
+            'type' => $type->code,
+            'label' => $type->name,
+            'next' => $numbers->peek($type->code),
+        ])->values());
     }
 }

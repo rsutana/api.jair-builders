@@ -2,9 +2,9 @@
 
 namespace App\Services;
 
-use App\Enums\DocumentType;
-use App\Enums\PurchaseOrderStatus;
 use App\Exceptions\BusinessRuleException;
+use App\Models\Lookups\DocumentType;
+use App\Models\Lookups\PurchaseOrderStatus;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderLine;
@@ -22,12 +22,12 @@ class PurchaseOrderService
     public function create(User $user, array $data): PurchaseOrder
     {
         return DB::transaction(function () use ($user, $data): PurchaseOrder {
-            $status = PurchaseOrderStatus::from($data['status']);
+            $status = $data['status'];
             $order = PurchaseOrder::query()->create([
-                'number' => $this->numbers->next(DocumentType::PurchaseOrder),
+                'number' => $this->numbers->next(DocumentType::PURCHASE_ORDER),
                 'supplier_id' => $data['supplier_id'],
                 'status' => $status,
-                'ordered_at' => $status === PurchaseOrderStatus::Ordered ? now() : null,
+                'ordered_at' => $status === PurchaseOrderStatus::ORDERED ? now() : null,
                 'due_date' => $data['due_date'],
                 'notes' => $data['notes'],
                 'created_by' => $user->id,
@@ -46,14 +46,14 @@ class PurchaseOrderService
     {
         return DB::transaction(function () use ($order, $data): PurchaseOrder {
             if (isset($data['lines'])) {
-                if ($order->status !== PurchaseOrderStatus::Draft) {
+                if ($order->status !== PurchaseOrderStatus::DRAFT) {
                     throw new BusinessRuleException('Only draft purchase orders can change their lines.');
                 }
                 $this->replaceLines($order, $data['lines']);
             }
 
             if (isset($data['status'])) {
-                $this->transition($order, PurchaseOrderStatus::from($data['status']));
+                $this->transition($order, $data['status']);
             }
 
             $order->update(array_intersect_key($data, array_flip(['due_date', 'notes'])));
@@ -62,12 +62,12 @@ class PurchaseOrderService
         });
     }
 
-    private function transition(PurchaseOrder $order, PurchaseOrderStatus $to): void
+    private function transition(PurchaseOrder $order, string $to): void
     {
         $allowed = match ($order->status) {
-            PurchaseOrderStatus::Draft => [PurchaseOrderStatus::Ordered, PurchaseOrderStatus::Cancelled],
-            PurchaseOrderStatus::Ordered => [PurchaseOrderStatus::Cancelled],
-            PurchaseOrderStatus::PartiallyReceived => [PurchaseOrderStatus::Received],
+            PurchaseOrderStatus::DRAFT => [PurchaseOrderStatus::ORDERED, PurchaseOrderStatus::CANCELLED],
+            PurchaseOrderStatus::ORDERED => [PurchaseOrderStatus::CANCELLED],
+            PurchaseOrderStatus::PARTIALLY_RECEIVED => [PurchaseOrderStatus::RECEIVED],
             default => [],
         };
 
@@ -76,12 +76,12 @@ class PurchaseOrderService
         }
 
         if (! in_array($to, $allowed, true)) {
-            throw new BusinessRuleException("A {$order->status->label()} purchase order can’t become {$to->label()}.");
+            throw new BusinessRuleException('A '.PurchaseOrderStatus::label($order->status).' purchase order can’t become '.PurchaseOrderStatus::label($to).'.');
         }
 
         $order->update([
             'status' => $to,
-            'ordered_at' => $to === PurchaseOrderStatus::Ordered ? now() : $order->ordered_at,
+            'ordered_at' => $to === PurchaseOrderStatus::ORDERED ? now() : $order->ordered_at,
         ]);
     }
 
@@ -108,7 +108,7 @@ class PurchaseOrderService
     public function onOrder(?array $productIds = null): array
     {
         return PurchaseOrderLine::query()
-            ->whereHas('purchaseOrder', fn ($query) => $query->whereIn('status', [PurchaseOrderStatus::Ordered, PurchaseOrderStatus::PartiallyReceived]))
+            ->whereHas('purchaseOrder', fn ($query) => $query->whereIn('status', [PurchaseOrderStatus::ORDERED, PurchaseOrderStatus::PARTIALLY_RECEIVED]))
             ->when($productIds !== null, fn ($query) => $query->whereIn('product_id', $productIds))
             ->get()
             ->groupBy('product_id')

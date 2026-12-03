@@ -21,7 +21,7 @@ class SaleLineResource extends JsonResource
             'product_id' => $this->product_id,
             'sku' => $this->product->sku,
             'name' => $this->product->name,
-            'unit' => $this->product->unit->value,
+            'unit' => $this->product->unit,
             'is_decimal_qty' => $this->product->is_decimal_qty,
             'qty' => (float) $this->qty,
             'qty_returned' => (float) $this->qty_returned,

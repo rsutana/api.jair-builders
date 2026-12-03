@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Customer;
 
-use App\Enums\CustomerType;
+use App\Models\Lookups\CustomerType;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -22,7 +22,7 @@ class StoreCustomerRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:160'],
-            'type' => ['required', Rule::in([CustomerType::Business->value, CustomerType::Individual->value])],
+            'type' => ['required', Rule::in(CustomerType::selectableCodes())],
             'phone' => ['nullable', 'string', 'max:40'],
             'tin' => ['nullable', 'string', 'max:40'],
             'contact_person' => ['nullable', 'string', 'max:120'],

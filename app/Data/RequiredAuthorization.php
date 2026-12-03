@@ -2,7 +2,7 @@
 
 namespace App\Data;
 
-use App\Enums\AuthorizationAction;
+use App\Models\Lookups\AuthorizationAction;
 
 /**
  * An override a request needs before the server will accept it.
@@ -15,7 +15,7 @@ final readonly class RequiredAuthorization
      * @param  array<string, float>  $thresholds  e.g. ['discount_pct' => 10] or ['qty' => 12]
      */
     public function __construct(
-        public AuthorizationAction $action,
+        public string $action,
         public string $message,
         public ?int $productId = null,
         public ?int $saleId = null,
@@ -41,8 +41,8 @@ final readonly class RequiredAuthorization
     public function toArray(): array
     {
         return [
-            'action' => $this->action->value,
-            'action_label' => $this->action->label(),
+            'action' => $this->action,
+            'action_label' => AuthorizationAction::label($this->action),
             'message' => $this->message,
             'context' => $this->context(),
             'amount' => $this->amount,

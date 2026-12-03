@@ -2,8 +2,8 @@
 
 namespace Database\Seeders;
 
-use App\Enums\CustomerPaymentMethod;
 use App\Models\Customer;
+use App\Models\Lookups\PaymentMethod;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\Supplier;
@@ -74,7 +74,7 @@ class DemoSeeder extends Seeder
         $returns->create($ana, $paintSale, ['reason' => 'Damaged on handling', 'refund_method' => 'cash', 'lines' => [['sale_line_id' => $paintSale->lines()->value('id'), 'qty_good' => 0, 'qty_damaged' => 1]]]);
 
         $at(10, '11:00');
-        $accounts->postPayment($ana, $green, 5000, CustomerPaymentMethod::Check, 'BDO 004512');
+        $accounts->postPayment($ana, $green, 5000, PaymentMethod::CHECK, 'BDO 004512');
 
         $northline = Supplier::query()->where('name', 'Northline Building Supplies')->firstOrFail();
         $metro = Supplier::query()->where('name', 'Metro Electrical Trading')->firstOrFail();

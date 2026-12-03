@@ -2,9 +2,8 @@
 
 namespace App\Http\Requests\User;
 
-use App\Enums\UserRole;
+use App\Models\Lookups\Role;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class StoreUserRequest extends FormRequest
 {
@@ -22,7 +21,7 @@ class StoreUserRequest extends FormRequest
             'name' => ['required', 'string', 'max:120'],
             'username' => ['required', 'string', 'max:40', 'alpha_dash', 'unique:users,username'],
             'email' => ['nullable', 'email', 'max:255', 'unique:users,email'],
-            'role' => ['required', Rule::enum(UserRole::class)],
+            'role' => ['required', Role::rule()],
             'pin' => ['nullable', 'required_if:role,owner', 'digits:4'],
         ];
     }

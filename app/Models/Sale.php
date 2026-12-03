@@ -2,8 +2,7 @@
 
 namespace App\Models;
 
-use App\Enums\PaymentMethod;
-use App\Enums\SaleStatus;
+use App\Models\Lookups\SaleStatus;
 use Carbon\CarbonImmutable;
 use Database\Factories\SaleFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,8 +12,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
- * @property SaleStatus $status
- * @property PaymentMethod $payment_method
+ * @property string $status
+ * @property string $payment_method
  * @property CarbonImmutable|null $due_date
  * @property CarbonImmutable|null $voided_at
  */
@@ -34,8 +33,6 @@ class Sale extends Model
     protected function casts(): array
     {
         return [
-            'status' => SaleStatus::class,
-            'payment_method' => PaymentMethod::class,
             'subtotal' => 'decimal:2',
             'discount_total' => 'decimal:2',
             'vat_total' => 'decimal:2',
@@ -108,7 +105,7 @@ class Sale extends Model
 
     public function isVoided(): bool
     {
-        return $this->status === SaleStatus::Voided;
+        return $this->status === SaleStatus::VOIDED;
     }
 
     public function netSales(): float

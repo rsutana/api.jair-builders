@@ -2,9 +2,8 @@
 
 namespace App\Http\Requests\Authorization;
 
-use App\Enums\AuthorizationAction;
+use App\Models\Lookups\AuthorizationAction;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class StoreAuthorizationRequest extends FormRequest
 {
@@ -20,7 +19,7 @@ class StoreAuthorizationRequest extends FormRequest
     {
         return [
             'pin' => ['required', 'digits:4'],
-            'action' => ['required', Rule::enum(AuthorizationAction::class)],
+            'action' => ['required', AuthorizationAction::rule()],
             'reason' => ['required', 'string', 'max:120'],
             'context' => ['sometimes', 'array'],
             'context.product_id' => ['sometimes', 'integer', 'exists:products,id'],

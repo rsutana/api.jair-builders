@@ -19,7 +19,7 @@ class SaleQuoteResource extends JsonResource
     public function toArray(Request $request): array
     {
         $quote = $this->resource;
-        $isOwner = (bool) $request->user()?->isOwner();
+        $isOwner = (bool) $request->user()?->canAuthorizeOverrides();
 
         return [
             'customer' => new CustomerResource($quote->customer),

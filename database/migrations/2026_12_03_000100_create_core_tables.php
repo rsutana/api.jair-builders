@@ -22,20 +22,16 @@ return new class extends Migration
             $table->boolean('is_vat_inclusive')->default(false);
             $table->decimal('vat_rate', 5, 2)->default(12);
             $table->decimal('clerk_discount_limit', 5, 2)->default(5);
-            $table->string('negative_stock_policy')->default('override');
+            $table->string('negative_stock_policy', 40)->default('override');
+            $table->foreign('negative_stock_policy')->references('code')->on('negative_stock_policies')->cascadeOnUpdate();
             $table->unsignedSmallInteger('return_window_days')->default(7);
-            $table->boolean('is_pin_required_discount')->default(true);
-            $table->boolean('is_pin_required_below_min_price')->default(true);
-            $table->boolean('is_pin_required_over_stock')->default(true);
-            $table->boolean('is_pin_required_void')->default(true);
-            $table->boolean('is_pin_required_refund')->default(true);
-            $table->boolean('is_pin_required_late_return')->default(true);
             $table->timestamps();
         });
 
         Schema::create('document_sequences', function (Blueprint $table) {
             $table->id();
-            $table->string('type', 8);
+            $table->string('type', 40);
+            $table->foreign('type')->references('code')->on('document_types')->cascadeOnUpdate();
             $table->unsignedSmallInteger('year');
             $table->unsignedInteger('next_number')->default(1);
             $table->timestamps();
@@ -56,7 +52,8 @@ return new class extends Migration
         Schema::create('owner_authorizations', function (Blueprint $table) {
             $table->id();
             $table->string('number')->unique();
-            $table->string('action');
+            $table->string('action', 40);
+            $table->foreign('action')->references('code')->on('authorization_actions')->cascadeOnUpdate();
             $table->string('reason');
             $table->foreignId('requested_by')->constrained('users');
             $table->foreignId('authorized_by')->constrained('users');

@@ -2,13 +2,12 @@
 
 namespace Database\Seeders;
 
-use App\Enums\CustomerType;
-use App\Enums\StockBucket;
-use App\Enums\StockMovementType;
-use App\Enums\Unit;
-use App\Enums\UserRole;
 use App\Models\Category;
 use App\Models\Customer;
+use App\Models\Lookups\CustomerType;
+use App\Models\Lookups\Role;
+use App\Models\Lookups\StockBucket;
+use App\Models\Lookups\StockMovementType;
 use App\Models\Product;
 use App\Models\StoreSetting;
 use App\Models\Supplier;
@@ -25,7 +24,7 @@ class DatabaseSeeder extends Seeder
     public function run(StockService $stock): void
     {
         StoreSetting::query()->firstOrCreate([], SettingsService::defaults());
-        Customer::query()->firstOrCreate(['is_system' => true], ['name' => 'Walk-in Customer', 'type' => CustomerType::System]);
+        Customer::query()->firstOrCreate(['is_system' => true], ['name' => 'Walk-in Customer', 'type' => CustomerType::SYSTEM]);
 
         if (app()->isProduction()) {
             return;
@@ -42,13 +41,13 @@ class DatabaseSeeder extends Seeder
     private function seedUsers(): User
     {
         $owner = User::query()->updateOrCreate(['username' => 'ana'], [
-            'name' => 'Ana Reyes', 'email' => 'ana@jairbuilders.test', 'password' => 'password', 'pin' => '1234', 'role' => UserRole::Owner,
+            'name' => 'Ana Reyes', 'email' => 'ana@jairbuilders.test', 'password' => 'password', 'pin' => '1234', 'role' => Role::OWNER,
         ]);
         User::query()->updateOrCreate(['username' => 'liza'], [
-            'name' => 'Liza Santos', 'email' => 'liza@jairbuilders.test', 'password' => 'password', 'role' => UserRole::Clerk,
+            'name' => 'Liza Santos', 'email' => 'liza@jairbuilders.test', 'password' => 'password', 'role' => Role::CLERK,
         ]);
         User::query()->updateOrCreate(['username' => 'mark'], [
-            'name' => 'Mark Dizon', 'email' => null, 'password' => 'password', 'role' => UserRole::Clerk, 'is_active' => false,
+            'name' => 'Mark Dizon', 'email' => null, 'password' => 'password', 'role' => Role::CLERK, 'is_active' => false,
         ]);
 
         return $owner;
@@ -93,10 +92,10 @@ class DatabaseSeeder extends Seeder
     private function seedCustomers(): void
     {
         $rows = [
-            ['Greenfield Contractors', CustomerType::Business, '0917 555 0142', '008-221-450-000', 'Engr. Paolo Lim', 'Brgy. San Isidro, Antipolo', 50000, 30],
-            ['D. M. Cruz Construction', CustomerType::Business, '0928 410 7781', '214-339-001-000', 'Dante Cruz', 'Cainta, Rizal', 20000, 15],
-            ['Bayanihan Builders', CustomerType::Business, '0915 220 3390', '311-090-772-000', 'Marites Ocampo', 'Marikina', 30000, 30],
-            ['Jun Villanueva', CustomerType::Individual, '0906 771 2045', null, null, 'Regular walk-in, renovating his house', 0, 0],
+            ['Greenfield Contractors', CustomerType::BUSINESS, '0917 555 0142', '008-221-450-000', 'Engr. Paolo Lim', 'Brgy. San Isidro, Antipolo', 50000, 30],
+            ['D. M. Cruz Construction', CustomerType::BUSINESS, '0928 410 7781', '214-339-001-000', 'Dante Cruz', 'Cainta, Rizal', 20000, 15],
+            ['Bayanihan Builders', CustomerType::BUSINESS, '0915 220 3390', '311-090-772-000', 'Marites Ocampo', 'Marikina', 30000, 30],
+            ['Jun Villanueva', CustomerType::INDIVIDUAL, '0906 771 2045', null, null, 'Regular walk-in, renovating his house', 0, 0],
         ];
 
         foreach ($rows as [$name, $type, $phone, $tin, $contact, $address, $limit, $terms]) {
@@ -115,20 +114,20 @@ class DatabaseSeeder extends Seeder
     {
         // sku, name, category, unit, price, cost, on hand, damaged, reorder, max, min price, supplier, decimal, wholesale [price, from qty]
         $rows = [
-            ['CEM-001', 'Portland Cement 40kg', 'cement', Unit::Bag, 285, 245, 120, 1, 50, 300, 265, 'northline', false, [275, 20]],
-            ['HB-004', 'Hollow Block 4 in', 'cement', Unit::Piece, 16, 12.5, 1200, 0, 300, 3000, 15, 'northline', false, null],
-            ['RB-010', 'Deformed Bar 10mm × 6m', 'steel', Unit::Length, 215, 182, 340, 0, 80, 500, 200, 'northline', false, null],
-            ['GI-008', 'GI Corrugated Sheet 8 ft', 'steel', Unit::Sheet, 390, 330, 64, 0, 20, 120, 360, 'northline', false, null],
-            ['PLY-014', 'Marine Plywood ¼ in', 'lumber', Unit::Sheet, 560, 470, 22, 0, 10, 60, 520, 'bayan', false, null],
-            ['COC-212', 'Coco Lumber 2×2×12', 'lumber', Unit::Piece, 120, 95, 8, 0, 20, 80, 105, 'bayan', false, null],
-            ['WIR-002', 'THHN Wire 2.0 mm²', 'electrical', Unit::Meter, 28, 22, 450, 0, 100, 1000, 25, 'metro', true, null],
-            ['ET-001', 'Electrical Tape', 'electrical', Unit::Roll, 45, 34, 60, 0, 15, 100, 38, 'metro', false, null],
-            ['PVC-012', 'PVC Pipe ½ in × 3m', 'plumbing', Unit::Length, 145, 118, 0, 0, 30, 120, 130, 'riverside', false, null],
-            ['TEF-001', 'Teflon Tape', 'plumbing', Unit::Roll, 20, 13, 140, 0, 30, 200, 15, 'riverside', false, null],
-            ['PNT-005', 'Latex Paint White 4L', 'paint', Unit::Can, 620, 520, 18, 2, 20, 60, 580, 'northline', false, null],
-            ['NL-003', 'Common Nail 3 in', 'fasteners', Unit::Kilo, 85, 68, 96.5, 0, 20, 200, 78, 'northline', true, null],
-            ['SCR-004', 'Wood Screw 2 in (box of 100)', 'fasteners', Unit::Box, 55, 41, 40, 0, 10, 100, 50, 'northline', false, null],
-            ['TOL-006', 'Adjustable Wrench 10 in', 'tools', Unit::Piece, 480, 360, 9, 0, 10, 24, 440, 'metro', false, null],
+            ['CEM-001', 'Portland Cement 40kg', 'cement', 'bag', 285, 245, 120, 1, 50, 300, 265, 'northline', false, [275, 20]],
+            ['HB-004', 'Hollow Block 4 in', 'cement', 'piece', 16, 12.5, 1200, 0, 300, 3000, 15, 'northline', false, null],
+            ['RB-010', 'Deformed Bar 10mm × 6m', 'steel', 'length', 215, 182, 340, 0, 80, 500, 200, 'northline', false, null],
+            ['GI-008', 'GI Corrugated Sheet 8 ft', 'steel', 'sheet', 390, 330, 64, 0, 20, 120, 360, 'northline', false, null],
+            ['PLY-014', 'Marine Plywood ¼ in', 'lumber', 'sheet', 560, 470, 22, 0, 10, 60, 520, 'bayan', false, null],
+            ['COC-212', 'Coco Lumber 2×2×12', 'lumber', 'piece', 120, 95, 8, 0, 20, 80, 105, 'bayan', false, null],
+            ['WIR-002', 'THHN Wire 2.0 mm²', 'electrical', 'meter', 28, 22, 450, 0, 100, 1000, 25, 'metro', true, null],
+            ['ET-001', 'Electrical Tape', 'electrical', 'roll', 45, 34, 60, 0, 15, 100, 38, 'metro', false, null],
+            ['PVC-012', 'PVC Pipe ½ in × 3m', 'plumbing', 'length', 145, 118, 0, 0, 30, 120, 130, 'riverside', false, null],
+            ['TEF-001', 'Teflon Tape', 'plumbing', 'roll', 20, 13, 140, 0, 30, 200, 15, 'riverside', false, null],
+            ['PNT-005', 'Latex Paint White 4L', 'paint', 'can', 620, 520, 18, 2, 20, 60, 580, 'northline', false, null],
+            ['NL-003', 'Common Nail 3 in', 'fasteners', 'kilo', 85, 68, 96.5, 0, 20, 200, 78, 'northline', true, null],
+            ['SCR-004', 'Wood Screw 2 in (box of 100)', 'fasteners', 'box', 55, 41, 40, 0, 10, 100, 50, 'northline', false, null],
+            ['TOL-006', 'Adjustable Wrench 10 in', 'tools', 'piece', 480, 360, 9, 0, 10, 24, 440, 'metro', false, null],
         ];
 
         foreach ($rows as [$sku, $name, $category, $unit, $price, $cost, $onHand, $damaged, $reorder, $max, $min, $supplier, $isDecimal, $wholesale]) {
@@ -146,11 +145,11 @@ class DatabaseSeeder extends Seeder
             ]);
 
             if ($onHand > 0) {
-                $stock->move($product, StockMovementType::Adjustment, StockBucket::Sellable, $onHand, $owner, note: 'Opening balance');
+                $stock->move($product, StockMovementType::ADJUSTMENT, StockBucket::SELLABLE, $onHand, $owner, note: 'Opening balance');
             }
 
             if ($damaged > 0) {
-                $stock->move($product, StockMovementType::Adjustment, StockBucket::Damaged, $damaged, $owner, note: 'Opening balance · damaged');
+                $stock->move($product, StockMovementType::ADJUSTMENT, StockBucket::DAMAGED, $damaged, $owner, note: 'Opening balance · damaged');
             }
         }
 

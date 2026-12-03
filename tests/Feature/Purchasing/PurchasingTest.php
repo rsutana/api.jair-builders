@@ -80,7 +80,7 @@ it('posts a partial receipt with damaged units and marks the PO partially receiv
     $cement = $this->cement->fresh();
     expect((float) $cement->qty_on_hand)->toBe(218.0)
         ->and((float) $cement->qty_damaged)->toBe(2.0)
-        ->and($po->fresh()->status->value)->toBe('partially_received');
+        ->and($po->fresh()->status)->toBe('partially_received');
 
     $this->getJson("/api/v1/purchase-orders/{$po->id}")
         ->assertJsonPath('lines.0.qty_outstanding', 0)
@@ -93,7 +93,7 @@ it('marks the PO received when nothing is outstanding and refuses more', functio
     $line = ['purchase_order_line_id' => lineFor($po, $this->screw), 'qty_good' => 60];
 
     $this->postJson("/api/v1/purchase-orders/{$po->id}/receipts", ['delivery_receipt_no' => 'DR-1', 'lines' => [$line]])->assertCreated();
-    expect($po->fresh()->status->value)->toBe('received');
+    expect($po->fresh()->status)->toBe('received');
 
     $this->postJson("/api/v1/purchase-orders/{$po->id}/receipts", ['delivery_receipt_no' => 'DR-2', 'lines' => [$line]])->assertUnprocessable();
 });

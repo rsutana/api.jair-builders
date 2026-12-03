@@ -3,10 +3,9 @@
 namespace App\Services;
 
 use App\Data\RequiredAuthorization;
-use App\Enums\AuthorizationAction;
-use App\Enums\DocumentType;
-use App\Enums\UserRole;
 use App\Exceptions\BusinessRuleException;
+use App\Models\Lookups\DocumentType;
+use App\Models\Lookups\Role;
 use App\Models\OwnerAuthorization;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -28,7 +27,7 @@ class OwnerAuthorizationService
      *
      * @param  array<string, mixed>  $context
      */
-    public function authorizeWithPin(User $requester, string $pin, AuthorizationAction $action, string $reason, array $context = [], ?float $amount = null): OwnerAuthorization
+    public function authorizeWithPin(User $requester, string $pin, string $action, string $reason, array $context = [], ?float $amount = null): OwnerAuthorization
     {
         $key = $this->limiterKey($requester);
 
@@ -39,7 +38,7 @@ class OwnerAuthorizationService
         }
 
         $owner = User::query()
-            ->where('role', UserRole::Owner)
+            ->whereIn('role', Role::cached()->keys()->filter(fn (string $code): bool => in_array('authorize-overrides', Role::permissionsFor($code), true))->all())
             ->where('is_active', true)
             ->whereNotNull('pin')
             ->get()
@@ -78,7 +77,7 @@ class OwnerAuthorizationService
             return;
         }
 
-        if ($requester->isOwner()) {
+        if ($requester->canAuthorizeOverrides()) {
             foreach ($required as $need) {
                 $this->create($requester, $requester, $need->action, $ownerReason ?: 'Owner override', $need->context(), $need->amount)
                     ->forceFill(['used_at' => now()])
@@ -147,10 +146,10 @@ class OwnerAuthorizationService
     /**
      * @param  array<string, mixed>  $context
      */
-    private function create(User $requester, User $owner, AuthorizationAction $action, string $reason, array $context, ?float $amount): OwnerAuthorization
+    private function create(User $requester, User $owner, string $action, string $reason, array $context, ?float $amount): OwnerAuthorization
     {
         return OwnerAuthorization::query()->create([
-            'number' => $this->numbers->next(DocumentType::Authorization),
+            'number' => $this->numbers->next(DocumentType::AUTHORIZATION),
             'action' => $action,
             'reason' => $reason,
             'requested_by' => $requester->id,

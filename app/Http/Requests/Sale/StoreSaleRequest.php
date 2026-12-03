@@ -2,10 +2,9 @@
 
 namespace App\Http\Requests\Sale;
 
-use App\Enums\PaymentMethod;
 use App\Http\Requests\Pos\CartRules;
+use App\Models\Lookups\PaymentMethod;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class StoreSaleRequest extends FormRequest
 {
@@ -23,7 +22,7 @@ class StoreSaleRequest extends FormRequest
     {
         return [
             ...$this->cartRules(),
-            'payment_method' => ['required', Rule::enum(PaymentMethod::class)],
+            'payment_method' => ['required', PaymentMethod::rule()->where('is_pos', true)],
             'amount_received' => ['nullable', 'required_if:payment_method,cash', 'numeric', 'gte:0', 'max:99999999'],
             'payment_reference' => ['nullable', 'string', 'max:40'],
             'authorization_ids' => ['nullable', 'array'],

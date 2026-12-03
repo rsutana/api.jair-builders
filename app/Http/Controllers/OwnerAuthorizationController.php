@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\AuthorizationAction;
 use App\Http\Requests\Authorization\StoreAuthorizationRequest;
 use App\Http\Resources\OwnerAuthorizationResource;
 use App\Services\OwnerAuthorizationService;
@@ -20,7 +19,7 @@ class OwnerAuthorizationController extends Controller
         $authorization = $this->authorizations->authorizeWithPin(
             $request->user(),
             $data['pin'],
-            AuthorizationAction::from($data['action']),
+            $data['action'],
             $data['reason'],
             $data['context'] ?? [],
             isset($data['amount']) ? (float) $data['amount'] : null,

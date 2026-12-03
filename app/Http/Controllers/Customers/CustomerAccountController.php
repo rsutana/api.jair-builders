@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Customers;
 
-use App\Enums\CustomerPaymentMethod;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Customer\StorePaymentRequest;
 use App\Http\Requests\Customer\UpdateCreditRequest;
@@ -41,7 +40,7 @@ class CustomerAccountController extends Controller
 
         $payment = $this->accounts->postPayment(
             $request->user(), $customer, $amount,
-            CustomerPaymentMethod::from((string) $request->validated('method')),
+            (string) $request->validated('method'),
             $request->validated('reference'),
         );
 

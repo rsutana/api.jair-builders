@@ -2,9 +2,8 @@
 
 namespace App\Http\Requests\Stock;
 
-use App\Enums\StockMovementType;
+use App\Models\Lookups\StockMovementType;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class IndexMovementRequest extends FormRequest
 {
@@ -20,7 +19,7 @@ class IndexMovementRequest extends FormRequest
     {
         return [
             'product_id' => ['nullable', 'integer', 'exists:products,id'],
-            'type' => ['nullable', Rule::enum(StockMovementType::class)],
+            'type' => ['nullable', StockMovementType::rule()],
             'search' => ['nullable', 'string', 'max:100'],
             'per_page' => ['nullable', 'integer', 'between:1,200'],
         ];

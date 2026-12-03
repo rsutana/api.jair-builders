@@ -2,10 +2,10 @@
 
 namespace App\Services;
 
-use App\Enums\AdjustmentMode;
-use App\Enums\AdjustmentReason;
-use App\Enums\DocumentType;
 use App\Exceptions\BusinessRuleException;
+use App\Models\Lookups\AdjustmentMode;
+use App\Models\Lookups\AdjustmentReason;
+use App\Models\Lookups\DocumentType;
 use App\Models\PriceChange;
 use App\Models\Product;
 use App\Models\User;
@@ -34,7 +34,7 @@ class ProductService
             ]);
 
             PriceChange::query()->create([
-                'number' => $this->numbers->next(DocumentType::PriceChange),
+                'number' => $this->numbers->next(DocumentType::PRICE_CHANGE),
                 'product_id' => $product->id,
                 'old_price' => null,
                 'new_price' => $product->price,
@@ -43,7 +43,7 @@ class ProductService
             ]);
 
             if ($openingQty > 0) {
-                $this->adjustments->adjust($user, $product, AdjustmentMode::Delta, $openingQty, AdjustmentReason::OpeningBalance, 'Opening balance');
+                $this->adjustments->adjust($user, $product, AdjustmentMode::DELTA, $openingQty, AdjustmentReason::OPENING_BALANCE, 'Opening balance');
             }
 
             return $product->refresh();
@@ -70,7 +70,7 @@ class ProductService
 
         return DB::transaction(function () use ($user, $product, $price, $newMin): PriceChange {
             $change = PriceChange::query()->create([
-                'number' => $this->numbers->next(DocumentType::PriceChange),
+                'number' => $this->numbers->next(DocumentType::PRICE_CHANGE),
                 'product_id' => $product->id,
                 'old_price' => $product->price,
                 'new_price' => $price,

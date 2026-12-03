@@ -2,7 +2,7 @@
 
 namespace App\Http\Resources;
 
-use App\Enums\PaymentMethod;
+use App\Models\Lookups\PaymentMethod;
 use App\Models\Sale;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -24,18 +24,18 @@ class SaleResource extends JsonResource
         return [
             'id' => $this->id,
             'number' => $this->number,
-            'status' => $this->status->value,
+            'status' => $this->status,
             'display_status' => match (true) {
                 $this->isVoided() => 'voided',
                 $returned && (float) $this->returned_total + 0.01 >= (float) $this->total => 'returned',
                 $returned => 'partly_returned',
-                $this->payment_method === PaymentMethod::Account && (float) $this->balance_due > 0 => 'on_account',
+                PaymentMethod::option($this->payment_method)->isCharge() && (float) $this->balance_due > 0 => 'on_account',
                 default => 'paid',
             },
             'customer' => $this->whenLoaded('customer', fn (): array => ['id' => $this->customer->id, 'name' => $this->customer->name, 'is_system' => $this->customer->is_system]),
             'cashier' => $this->whenLoaded('cashier', fn (): array => ['id' => $this->cashier->id, 'name' => $this->cashier->name]),
-            'payment_method' => $this->payment_method->value,
-            'payment_method_label' => $this->payment_method->label(),
+            'payment_method' => $this->payment_method,
+            'payment_method_label' => PaymentMethod::label($this->payment_method),
             'payment_reference' => $this->payment_reference,
             'subtotal' => (float) $this->subtotal,
             'discount_total' => (float) $this->discount_total,
@@ -52,7 +52,7 @@ class SaleResource extends JsonResource
             'voided_by' => $this->whenLoaded('voider', fn (): ?string => $this->voider?->name),
             'lines' => SaleLineResource::collection($this->whenLoaded('lines')),
             'returns' => SaleReturnResource::collection($this->whenLoaded('returns')),
-            'can_void' => $user !== null && ! $this->isVoided() && ! $hasReturns && ($user->isOwner() || (bool) $this->created_at?->isToday()),
+            'can_void' => $user !== null && ! $this->isVoided() && ! $hasReturns && ($user->hasPermission('void-past-sales') || (bool) $this->created_at?->isToday()),
             'can_return' => $user !== null && $user->can('create-returns') && ! $this->isVoided() && (float) $this->returned_total + 0.01 < (float) $this->total,
             'created_at' => $this->created_at?->toIso8601String(),
         ];

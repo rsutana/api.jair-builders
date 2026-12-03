@@ -2,12 +2,11 @@
 
 namespace App\Services;
 
-use App\Enums\CustomerPaymentMethod;
-use App\Enums\DocumentType;
-use App\Enums\SaleStatus;
 use App\Exceptions\BusinessRuleException;
 use App\Models\Customer;
 use App\Models\CustomerPayment;
+use App\Models\Lookups\DocumentType;
+use App\Models\Lookups\SaleStatus;
 use App\Models\Sale;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -31,7 +30,7 @@ class CustomerAccountService
     {
         return Sale::query()
             ->where('customer_id', $customer->id)
-            ->where('status', SaleStatus::Completed)
+            ->where('status', SaleStatus::COMPLETED)
             ->where('balance_due', '>', 0);
     }
 
@@ -90,9 +89,9 @@ class CustomerAccountService
     public function balancesFor(Collection $customers): array
     {
         $ids = $customers->pluck('id')->all();
-        $balances = Sale::query()->whereIn('customer_id', $ids)->where('status', SaleStatus::Completed)
+        $balances = Sale::query()->whereIn('customer_id', $ids)->where('status', SaleStatus::COMPLETED)
             ->groupBy('customer_id')->selectRaw('customer_id, SUM(balance_due) as total')->pluck('total', 'customer_id');
-        $overdue = Sale::query()->whereIn('customer_id', $ids)->where('status', SaleStatus::Completed)->where('balance_due', '>', 0)
+        $overdue = Sale::query()->whereIn('customer_id', $ids)->where('status', SaleStatus::COMPLETED)->where('balance_due', '>', 0)
             ->whereDate('due_date', '<', today())
             ->groupBy('customer_id')->selectRaw('customer_id, SUM(balance_due) as total')->pluck('total', 'customer_id');
 
@@ -136,13 +135,13 @@ class CustomerAccountService
         return $rows;
     }
 
-    public function postPayment(User $user, Customer $customer, float $amount, CustomerPaymentMethod $method, ?string $reference): CustomerPayment
+    public function postPayment(User $user, Customer $customer, float $amount, string $method, ?string $reference): CustomerPayment
     {
         return DB::transaction(function () use ($user, $customer, $amount, $method, $reference): CustomerPayment {
             $rows = $this->allocate($customer, $amount, lock: true);
 
             $payment = CustomerPayment::query()->create([
-                'number' => $this->numbers->next(DocumentType::Payment),
+                'number' => $this->numbers->next(DocumentType::PAYMENT),
                 'customer_id' => $customer->id,
                 'amount' => round($amount, 2),
                 'method' => $method,

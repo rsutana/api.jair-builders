@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
-use App\Enums\UserRole;
 use App\Exceptions\BusinessRuleException;
+use App\Models\Lookups\Role;
 use App\Models\User;
 use Illuminate\Support\Str;
 
@@ -24,12 +24,12 @@ class UserService
             'name' => $data['name'],
             'username' => Str::lower($data['username']),
             'email' => $data['email'] ? Str::lower($data['email']) : null,
-            'role' => UserRole::from($data['role']),
-            'pin' => $data['role'] === UserRole::Owner->value ? $data['pin'] : null,
+            'role' => $data['role'],
+            'pin' => in_array('authorize-overrides', Role::permissionsFor($data['role']), true) ? $data['pin'] : null,
             'password' => $password,
             'must_change_password' => true,
         ]);
-        $this->audit->record($actor, 'user.created', $user, [], ['username' => $user->username, 'role' => $user->role->value]);
+        $this->audit->record($actor, 'user.created', $user, [], ['username' => $user->username, 'role' => $user->role]);
 
         return ['user' => $user, 'temporary_password' => $password];
     }
@@ -40,10 +40,10 @@ class UserService
     public function update(User $actor, User $user, array $data): User
     {
         $becomesInactive = array_key_exists('is_active', $data) && ! $data['is_active'];
-        $losesOwner = array_key_exists('role', $data) && $data['role'] !== UserRole::Owner->value;
+        $losesAdmin = array_key_exists('role', $data) && ! in_array('manage-users', Role::permissionsFor((string) $data['role']), true);
 
-        if ($user->isOwner() && $user->is_active && ($becomesInactive || $losesOwner) && $this->activeOwners() <= 1) {
-            throw new BusinessRuleException('At least one active Owner is required. Add another Owner first.');
+        if ($user->hasPermission('manage-users') && $user->is_active && ($becomesInactive || $losesAdmin) && $this->activeAdmins() <= 1) {
+            throw new BusinessRuleException('At least one active user who can manage users is required. Add another first.');
         }
 
         if ($becomesInactive && $actor->is($user)) {
@@ -52,12 +52,8 @@ class UserService
 
         $old = $user->only(array_keys($data));
 
-        if (isset($data['role'])) {
-            $data['role'] = UserRole::from($data['role']);
-
-            if ($data['role'] === UserRole::Clerk) {
-                $data['pin'] = null;
-            }
+        if (isset($data['role']) && ! in_array('authorize-overrides', Role::permissionsFor((string) $data['role']), true)) {
+            $data['pin'] = null;
         }
 
         $user->update($data);
@@ -77,17 +73,17 @@ class UserService
 
     public function setPin(User $actor, User $user, string $pin): void
     {
-        if (! $user->isOwner()) {
-            throw new BusinessRuleException('Only Owners have an authorization PIN.');
+        if (! $user->canAuthorizeOverrides()) {
+            throw new BusinessRuleException('Only users who can approve overrides have a PIN.');
         }
 
         $user->forceFill(['pin' => $pin])->save();
         $this->audit->record($actor, 'user.pin_set', $user);
     }
 
-    private function activeOwners(): int
+    private function activeAdmins(): int
     {
-        return User::query()->where('role', UserRole::Owner)->where('is_active', true)->count();
+        return User::query()->where('is_active', true)->get()->filter(fn (User $user): bool => $user->hasPermission('manage-users'))->count();
     }
 
     private function temporaryPassword(): string
@@ -101,6 +97,6 @@ class UserService
      */
     private function scalar(array $values): array
     {
-        return array_map(fn (mixed $value): mixed => $value instanceof \BackedEnum ? $value->value : $value, $values);
+        return $values;
     }
 }

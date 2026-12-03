@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\AuthorizationAction;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Sale;
@@ -23,7 +22,7 @@ beforeEach(function () {
 function pin(string $action, array $context, ?float $amount = null): int
 {
     return app(OwnerAuthorizationService::class)
-        ->authorizeWithPin(test()->clerk, '1234', AuthorizationAction::from($action), 'Customer cancelled', $context, $amount)->id;
+        ->authorizeWithPin(test()->clerk, '1234', $action, 'Customer cancelled', $context, $amount)->id;
 }
 
 it('voids a same-day sale with the Owner PIN and puts the stock back', function () {

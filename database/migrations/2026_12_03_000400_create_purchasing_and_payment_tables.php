@@ -15,7 +15,8 @@ return new class extends Migration
             $table->id();
             $table->string('number')->unique();
             $table->foreignId('supplier_id')->constrained();
-            $table->string('status');
+            $table->string('status', 40);
+            $table->foreign('status')->references('code')->on('purchase_order_statuses')->cascadeOnUpdate();
             $table->timestamp('ordered_at')->nullable();
             $table->date('due_date')->nullable();
             $table->string('notes')->nullable();
@@ -69,7 +70,8 @@ return new class extends Migration
             $table->string('number')->unique();
             $table->foreignId('customer_id')->constrained();
             $table->decimal('amount', 12, 2);
-            $table->string('method');
+            $table->string('method', 40);
+            $table->foreign('method')->references('code')->on('payment_methods')->cascadeOnUpdate();
             $table->string('reference')->nullable();
             $table->foreignId('user_id')->constrained();
             $table->timestamps();

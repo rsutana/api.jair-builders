@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers\Purchasing;
 
-use App\Enums\PurchaseOrderStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Purchasing\StorePurchaseOrderRequest;
 use App\Http\Requests\Purchasing\UpdatePurchaseOrderRequest;
 use App\Http\Resources\ProductResource;
 use App\Http\Resources\PurchaseOrderResource;
+use App\Models\Lookups\PurchaseOrderStatus;
 use App\Models\PurchaseOrder;
 use App\Services\PurchaseOrderService;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,8 +26,8 @@ class PurchaseOrderController extends Controller
 
         $orders = PurchaseOrder::query()
             ->with(['supplier', 'lines'])
-            ->when($status === 'open', fn (Builder $query) => $query->whereIn('status', [PurchaseOrderStatus::Draft, PurchaseOrderStatus::Ordered, PurchaseOrderStatus::PartiallyReceived]))
-            ->when(is_string($status) && PurchaseOrderStatus::tryFrom($status) !== null, fn (Builder $query) => $query->where('status', $status))
+            ->when($status === 'open', fn (Builder $query) => $query->whereIn('status', [PurchaseOrderStatus::DRAFT, PurchaseOrderStatus::ORDERED, PurchaseOrderStatus::PARTIALLY_RECEIVED]))
+            ->when(is_string($status) && PurchaseOrderStatus::cached()->has($status), fn (Builder $query) => $query->where('status', $status))
             ->orderByRaw("CASE status WHEN 'ordered' THEN 0 WHEN 'partially_received' THEN 1 WHEN 'draft' THEN 2 ELSE 3 END")
             ->latest('id')
             ->paginate(50);
