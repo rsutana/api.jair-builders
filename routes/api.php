@@ -1,0 +1,71 @@
+<?php
+
+use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\PasswordResetController;
+use App\Http\Controllers\Catalog\CategoryController;
+use App\Http\Controllers\Catalog\ProductController;
+use App\Http\Controllers\Catalog\ProductImportController;
+use App\Http\Controllers\Catalog\ProductPriceController;
+use App\Http\Controllers\Catalog\SupplierController;
+use App\Http\Controllers\Customers\CustomerController;
+use App\Http\Controllers\OwnerAuthorizationController;
+use App\Http\Controllers\Purchasing\GoodsReceiptController;
+use App\Http\Controllers\Purchasing\PurchaseOrderController;
+use App\Http\Controllers\Sales\HeldSaleController;
+use App\Http\Controllers\Sales\PosQuoteController;
+use App\Http\Controllers\Sales\SaleController;
+use App\Http\Controllers\Sales\SaleReturnController;
+use App\Http\Controllers\Sales\SaleVoidController;
+use App\Http\Controllers\Stock\DamagedStockController;
+use App\Http\Controllers\Stock\StockAdjustmentController;
+use App\Http\Controllers\Stock\StockMovementController;
+use App\Http\Controllers\StoreSettingController;
+use App\Http\Middleware\EnsureUserIsActive;
+use Illuminate\Support\Facades\Route;
+
+Route::post('login', [AuthController::class, 'login'])->name('login');
+Route::post('forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:6,1')->name('password.email');
+Route::post('reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:6,1')->name('password.update');
+
+Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (): void {
+    Route::get('me', [AuthController::class, 'me'])->name('me');
+    Route::post('logout', [AuthController::class, 'logout'])->name('logout');
+    Route::put('me/password', [AuthController::class, 'changePassword'])->name('me.password');
+
+    Route::post('authorizations', [OwnerAuthorizationController::class, 'store'])->middleware('throttle:30,1')->name('authorizations.store');
+
+    Route::get('categories', [CategoryController::class, 'index'])->name('categories.index');
+    Route::get('suppliers', [SupplierController::class, 'index'])->name('suppliers.index');
+
+    Route::get('products/import/template', [ProductImportController::class, 'template'])->name('products.import.template');
+    Route::post('products/import', [ProductImportController::class, 'store'])->name('products.import');
+    Route::post('products/{product}/price', [ProductPriceController::class, 'store'])->name('products.price');
+    Route::apiResource('products', ProductController::class)->except('destroy');
+
+    Route::get('stock/movements', [StockMovementController::class, 'index'])->name('stock.movements');
+    Route::post('stock/adjustments', [StockAdjustmentController::class, 'store'])->name('stock.adjustments.store');
+    Route::post('stock/damaged/{product}/restore', [DamagedStockController::class, 'restore'])->name('stock.damaged.restore');
+    Route::post('stock/damaged/{product}/write-off', [DamagedStockController::class, 'writeOff'])->name('stock.damaged.write-off');
+
+    Route::get('store', [StoreSettingController::class, 'show'])->name('store.show');
+
+    Route::post('pos/quote', PosQuoteController::class)->name('pos.quote');
+    Route::get('held-sales', [HeldSaleController::class, 'index'])->name('held-sales.index');
+    Route::post('held-sales', [HeldSaleController::class, 'store'])->name('held-sales.store');
+    Route::post('held-sales/{heldSale}/resume', [HeldSaleController::class, 'resume'])->name('held-sales.resume');
+    Route::delete('held-sales/{heldSale}', [HeldSaleController::class, 'destroy'])->name('held-sales.destroy');
+
+    Route::get('sales', [SaleController::class, 'index'])->name('sales.index');
+    Route::post('sales', [SaleController::class, 'store'])->middleware('throttle:120,1')->name('sales.store');
+    Route::get('sales/{sale}', [SaleController::class, 'show'])->name('sales.show');
+    Route::post('sales/{sale}/void', SaleVoidController::class)->name('sales.void');
+    Route::post('sales/{sale}/returns', [SaleReturnController::class, 'store'])->name('sales.returns.store');
+
+    Route::get('customers', [CustomerController::class, 'index'])->name('customers.index');
+    Route::post('customers', [CustomerController::class, 'store'])->name('customers.store');
+
+    Route::get('purchase-orders/suggestions', [PurchaseOrderController::class, 'suggestions'])->name('purchase-orders.suggestions');
+    Route::apiResource('purchase-orders', PurchaseOrderController::class)->except('destroy');
+    Route::post('purchase-orders/{purchaseOrder}/receipts', [GoodsReceiptController::class, 'storeForOrder'])->name('purchase-orders.receipts.store');
+    Route::post('goods-receipts', [GoodsReceiptController::class, 'storeDirect'])->name('goods-receipts.store');
+});

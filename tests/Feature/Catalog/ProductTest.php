@@ -1,0 +1,157 @@
+<?php
+
+use App\Models\Category;
+use App\Models\PriceChange;
+use App\Models\Product;
+use App\Models\StockMovement;
+
+beforeEach(function () {
+    $this->category = Category::factory()->create(['name' => 'Cement & masonry', 'slug' => 'cement']);
+});
+
+it('lists products with stock status counts and value for the owner', function () {
+    actingAsOwner();
+    Product::factory()->for($this->category)->priced(285, 245)->withStock(120)->create(['reorder_level' => 50, 'name' => 'Portland Cement']);
+    Product::factory()->for($this->category)->priced(120, 95)->withStock(8)->create(['reorder_level' => 20, 'name' => 'Coco Lumber']);
+    Product::factory()->for($this->category)->priced(145, 118)->withStock(0)->create(['reorder_level' => 30, 'name' => 'PVC Pipe']);
+    Product::factory()->for($this->category)->priced(55)->withStock(0)->create(['name' => 'New screw']);
+
+    $this->getJson('/api/v1/products')
+        ->assertOk()
+        ->assertJsonCount(4, 'data')
+        ->assertJsonPath('meta.counts', ['all' => 4, 'low' => 1, 'out' => 1, 'nocost' => 1, 'damaged' => 0])
+        ->assertJsonPath('meta.stock_value', 120 * 245 + 8 * 95)
+        ->assertJsonPath('data.0.name', 'Coco Lumber')
+        ->assertJsonPath('data.0.stock_status', 'low')
+        ->assertJsonPath('data.0.margin_pct', 20.8);
+
+    $this->getJson('/api/v1/products?filter=out')->assertJsonCount(1, 'data')->assertJsonPath('data.0.name', 'PVC Pipe');
+    $this->getJson('/api/v1/products?filter=nocost')->assertJsonPath('data.0.stock_status', 'new');
+});
+
+it('counts held (reserved) quantity as unavailable', function () {
+    actingAsOwner();
+    Product::factory()->for($this->category)->withStock(25)->create(['qty_reserved' => 20, 'reorder_level' => 10]);
+
+    $this->getJson('/api/v1/products?filter=low')
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.qty_available', 5);
+});
+
+it('searches by name, sku and exact barcode', function (string $term) {
+    actingAsOwner();
+    Product::factory()->for($this->category)->create(['sku' => 'CEM-001', 'name' => 'Portland Cement 40kg', 'barcode' => '4800000001']);
+    Product::factory()->for($this->category)->create(['sku' => 'NL-003', 'name' => 'Common Nail']);
+
+    $this->getJson('/api/v1/products?search='.$term)->assertJsonCount(1, 'data')->assertJsonPath('data.0.sku', 'CEM-001');
+})->with(['portland', 'cem-0', '4800000001']);
+
+it('never sends cost, margin or value to a clerk', function () {
+    actingAsClerk();
+    $product = Product::factory()->for($this->category)->priced(285, 245)->create();
+
+    $this->getJson('/api/v1/products')
+        ->assertOk()
+        ->assertJsonMissingPath('data.0.average_cost')
+        ->assertJsonMissingPath('data.0.margin_pct')
+        ->assertJsonPath('meta.stock_value', null);
+
+    $this->getJson("/api/v1/products/{$product->id}")
+        ->assertOk()
+        ->assertJsonMissingPath('average_cost')
+        ->assertJsonMissingPath('stock_value')
+        ->assertJsonPath('has_cost', true);
+});
+
+it('hides inactive products from clerks', function () {
+    actingAsClerk();
+    Product::factory()->for($this->category)->create(['is_active' => false]);
+
+    $this->getJson('/api/v1/products')->assertJsonCount(0, 'data');
+});
+
+it('creates a product with opening stock through the ledger', function () {
+    actingAsOwner();
+
+    $this->postJson('/api/v1/products', [
+        'sku' => 'scr-010', 'name' => 'Wood Screw 3 in', 'category_id' => $this->category->id, 'unit' => 'box',
+        'price' => 70, 'average_cost' => 52, 'reorder_level' => 10, 'opening_qty' => 40,
+    ])
+        ->assertCreated()
+        ->assertJsonPath('sku', 'SCR-010')
+        ->assertJsonPath('min_price', 70)
+        ->assertJsonPath('qty_on_hand', 40);
+
+    $product = Product::query()->where('sku', 'SCR-010')->sole();
+    expect(StockMovement::query()->where('product_id', $product->id)->sole()->qty_change)->toEqual('40.000')
+        ->and(PriceChange::query()->where('product_id', $product->id)->count())->toBe(1);
+});
+
+it('rejects a duplicate sku and inconsistent prices', function () {
+    actingAsOwner();
+    Product::factory()->for($this->category)->create(['sku' => 'CEM-001']);
+
+    $this->postJson('/api/v1/products', [
+        'sku' => 'cem-001', 'name' => 'x', 'category_id' => $this->category->id, 'unit' => 'bag',
+        'price' => 100, 'min_price' => 120, 'wholesale_price' => 150, 'wholesale_min_qty' => 10,
+    ])->assertJsonValidationErrors(['sku', 'min_price', 'wholesale_price']);
+});
+
+it('forbids clerks from creating, editing or repricing products', function () {
+    actingAsClerk();
+    $product = Product::factory()->for($this->category)->create();
+
+    $this->postJson('/api/v1/products', [])->assertForbidden();
+    $this->patchJson("/api/v1/products/{$product->id}", ['name' => 'x'])->assertForbidden();
+    $this->postJson("/api/v1/products/{$product->id}/price", ['price' => 1])->assertForbidden();
+});
+
+it('updates product details but not the price', function () {
+    actingAsOwner();
+    $product = Product::factory()->for($this->category)->priced(285, 245)->create();
+
+    $this->patchJson("/api/v1/products/{$product->id}", ['name' => 'Cement 40kg', 'reorder_level' => 60, 'price' => 1])
+        ->assertOk()
+        ->assertJsonPath('name', 'Cement 40kg')
+        ->assertJsonPath('reorder_level', 60)
+        ->assertJsonPath('price', 285);
+});
+
+it('changes the price with a numbered history entry', function () {
+    $owner = actingAsOwner(['name' => 'Ana Reyes']);
+    $product = Product::factory()->for($this->category)->priced(285, 245, 265)->create();
+
+    $this->postJson("/api/v1/products/{$product->id}/price", ['price' => 290])
+        ->assertOk()
+        ->assertJsonPath('data.price', 290)
+        ->assertJsonPath('data.price_history.0.old_price', 285)
+        ->assertJsonPath('data.price_history.0.user.name', 'Ana Reyes')
+        ->assertJsonPath('number', fn (string $number) => str_starts_with($number, 'PRC-'));
+});
+
+it('refuses a price below the minimum unless the minimum comes down too', function () {
+    actingAsOwner();
+    $product = Product::factory()->for($this->category)->priced(285, 245, 265)->create();
+
+    $this->postJson("/api/v1/products/{$product->id}/price", ['price' => 250])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['min_price']);
+
+    $this->postJson("/api/v1/products/{$product->id}/price", ['price' => 250, 'min_price' => 240])
+        ->assertOk()
+        ->assertJsonPath('data.min_price', 240);
+});
+
+it('refuses a price change that changes nothing', function () {
+    actingAsOwner();
+    $product = Product::factory()->for($this->category)->priced(285, 245)->create();
+
+    $this->postJson("/api/v1/products/{$product->id}/price", ['price' => 285])->assertUnprocessable();
+});
+
+it('lists categories and suppliers', function () {
+    actingAsOwner();
+
+    $this->getJson('/api/v1/categories')->assertOk()->assertJsonPath('0.slug', 'cement');
+    $this->getJson('/api/v1/suppliers')->assertOk();
+});

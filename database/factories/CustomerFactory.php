@@ -1,0 +1,47 @@
+<?php
+
+namespace Database\Factories;
+
+use App\Enums\CustomerType;
+use App\Models\Customer;
+use Illuminate\Database\Eloquent\Factories\Factory;
+
+/**
+ * @extends Factory<Customer>
+ */
+class CustomerFactory extends Factory
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function definition(): array
+    {
+        return [
+            'name' => fake()->company(),
+            'type' => CustomerType::Business,
+            'phone' => fake()->numerify('09## ### ####'),
+            'credit_limit' => 0,
+            'terms_days' => 0,
+            'is_system' => false,
+            'is_active' => true,
+        ];
+    }
+
+    public function walkIn(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'name' => 'Walk-in Customer',
+            'type' => CustomerType::System,
+            'phone' => null,
+            'is_system' => true,
+        ]);
+    }
+
+    public function withCredit(float $limit = 50000, int $termsDays = 30): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'credit_limit' => $limit,
+            'terms_days' => $termsDays,
+        ]);
+    }
+}

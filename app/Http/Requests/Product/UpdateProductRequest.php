@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Http\Requests\Product;
+
+use App\Enums\Unit;
+use App\Models\Product;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class UpdateProductRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()->can('manage-products');
+    }
+
+    /**
+     * Price and minimum price change through POST /products/{id}/price so they are logged.
+     *
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        /** @var Product $product */
+        $product = $this->route('product');
+
+        return [
+            'name' => ['sometimes', 'string', 'max:160'],
+            'category_id' => ['sometimes', 'integer', 'exists:categories,id'],
+            'preferred_supplier_id' => ['sometimes', 'nullable', 'integer', 'exists:suppliers,id'],
+            'unit' => ['sometimes', Rule::enum(Unit::class)],
+            'barcode' => ['sometimes', 'nullable', 'string', 'max:64', Rule::unique('products', 'barcode')->ignore($product->id)],
+            'wholesale_price' => ['sometimes', 'nullable', 'numeric', 'gt:0', 'lt:'.(float) $product->price],
+            'wholesale_min_qty' => ['sometimes', 'nullable', 'required_with:wholesale_price', 'numeric', 'gt:1'],
+            'reorder_level' => ['sometimes', 'numeric', 'gte:0'],
+            'max_stock' => ['sometimes', 'numeric', 'gte:0'],
+            'is_decimal_qty' => ['sometimes', 'boolean'],
+            'is_active' => ['sometimes', 'boolean'],
+        ];
+    }
+}

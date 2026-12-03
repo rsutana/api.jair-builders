@@ -1,0 +1,112 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\Unit;
+use App\Models\Category;
+use App\Models\Product;
+use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+
+class ProductImportService
+{
+    /**
+     * @var list<string>
+     */
+    public const COLUMNS = ['sku', 'name', 'category', 'unit', 'price', 'cost', 'min_price', 'reorder_level', 'max_stock', 'barcode', 'is_decimal_qty', 'opening_qty'];
+
+    public function __construct(private ProductService $products) {}
+
+    public function template(): string
+    {
+        return implode(',', self::COLUMNS)."\n"
+            ."CEM-002,Portland Cement 50kg,Cement & masonry,bag,340,290,320,30,200,,0,40\n";
+    }
+
+    /**
+     * Import valid rows, skip SKUs that already exist and report row errors.
+     *
+     * @return array{imported: int, skipped: list<string>, errors: list<array{row: int, sku: string|null, messages: list<string>}>}
+     */
+    public function import(User $user, UploadedFile $file): array
+    {
+        $handle = fopen($file->getRealPath(), 'r');
+        $header = $handle ? fgetcsv($handle, escape: '\\') : false;
+        $result = ['imported' => 0, 'skipped' => [], 'errors' => []];
+
+        if (! $handle || $header === false) {
+            $result['errors'][] = ['row' => 1, 'sku' => null, 'messages' => ['The file is empty.']];
+
+            return $result;
+        }
+
+        $header = array_map(fn (?string $column): string => strtolower(trim((string) $column)), $header);
+        $categories = Category::query()->get()->mapWithKeys(fn (Category $category): array => [strtolower($category->name) => $category->id, $category->slug => $category->id]);
+        $seen = [];
+        $rowNumber = 1;
+
+        while (($values = fgetcsv($handle, escape: '\\')) !== false) {
+            $rowNumber++;
+
+            if ($values === [null] || array_filter($values, fn (?string $value): bool => trim((string) $value) !== '') === []) {
+                continue;
+            }
+
+            $row = array_combine($header, array_pad(array_slice($values, 0, count($header)), count($header), null));
+            $sku = strtoupper(trim((string) ($row['sku'] ?? '')));
+
+            if ($sku !== '' && (isset($seen[$sku]) || Product::query()->where('sku', $sku)->exists())) {
+                $result['skipped'][] = $sku;
+
+                continue;
+            }
+
+            $data = [
+                'sku' => $sku,
+                'name' => trim((string) ($row['name'] ?? '')),
+                'category_id' => $categories[strtolower(trim((string) ($row['category'] ?? '')))] ?? null,
+                'unit' => strtolower(trim((string) ($row['unit'] ?? ''))),
+                'price' => $row['price'] ?? null,
+                'average_cost' => ($row['cost'] ?? '') !== '' ? $row['cost'] : null,
+                'min_price' => ($row['min_price'] ?? '') !== '' ? $row['min_price'] : null,
+                'reorder_level' => ($row['reorder_level'] ?? '') !== '' ? $row['reorder_level'] : 0,
+                'max_stock' => ($row['max_stock'] ?? '') !== '' ? $row['max_stock'] : 0,
+                'barcode' => ($row['barcode'] ?? '') !== '' ? trim((string) $row['barcode']) : null,
+                'is_decimal_qty' => in_array(strtolower(trim((string) ($row['is_decimal_qty'] ?? '0'))), ['1', 'yes', 'true'], true),
+                'opening_qty' => ($row['opening_qty'] ?? '') !== '' ? $row['opening_qty'] : 0,
+            ];
+
+            $validator = Validator::make($data, [
+                'sku' => ['required', 'string', 'max:40', 'regex:/^[A-Z0-9-]+$/'],
+                'name' => ['required', 'string', 'max:160'],
+                'category_id' => ['required'],
+                'unit' => ['required', Rule::enum(Unit::class)],
+                'price' => ['required', 'numeric', 'gt:0'],
+                'average_cost' => ['nullable', 'numeric', 'gte:0'],
+                'min_price' => ['nullable', 'numeric', 'gt:0', 'lte:price'],
+                'reorder_level' => ['numeric', 'gte:0'],
+                'max_stock' => ['numeric', 'gte:0'],
+                'barcode' => ['nullable', 'string', 'max:64', 'unique:products,barcode'],
+                'opening_qty' => ['numeric', 'gte:0'],
+            ], [
+                'category_id.required' => 'Unknown category.',
+            ]);
+
+            if ($validator->fails()) {
+                $result['errors'][] = ['row' => $rowNumber, 'sku' => $sku ?: null, 'messages' => array_values($validator->errors()->all())];
+
+                continue;
+            }
+
+            $this->products->create($user, $validator->validated() + ['is_decimal_qty' => $data['is_decimal_qty']]);
+            $seen[$sku] = true;
+            $result['imported']++;
+        }
+
+        fclose($handle);
+
+        return $result;
+    }
+}
