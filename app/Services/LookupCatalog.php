@@ -95,15 +95,17 @@ class LookupCatalog
             throw new BusinessRuleException("“{$code}” already exists.", ['code' => ['Already used.']]);
         }
 
-        $row = $class::query()->create([
-            ...$data,
-            'code' => $code,
-            'is_system' => false,
-            'sort_order' => $data['sort_order'] ?? ((int) $class::query()->max('sort_order') + 1),
-        ]);
-        $audit->record($actor, "lookup.{$list}.created", $row, [], $row->only(['code', 'name']));
+        return DB::transaction(function () use ($class, $data, $code, $actor, $list, $audit): Lookup {
+            $row = $class::query()->create([
+                ...$data,
+                'code' => $code,
+                'is_system' => false,
+                'sort_order' => $data['sort_order'] ?? ((int) $class::query()->max('sort_order') + 1),
+            ]);
+            $audit->record($actor, "lookup.{$list}.created", $row, [], $row->only(['code', 'name']));
 
-        return $row;
+            return $row;
+        });
     }
 
     /**
@@ -123,11 +125,13 @@ class LookupCatalog
             throw new BusinessRuleException('Entries of this list can’t be turned off.');
         }
 
-        $old = $row->only(array_keys($data));
-        $row->update($data);
-        $audit->record($actor, "lookup.{$list}.updated", $row, $old, $row->only(array_keys($data)));
+        return DB::transaction(function () use ($row, $data, $actor, $list, $audit): Lookup {
+            $old = $row->only(array_keys($data));
+            $row->update($data);
+            $audit->record($actor, "lookup.{$list}.updated", $row, $old, $row->only(array_keys($data)));
 
-        return $row;
+            return $row;
+        });
     }
 
     public function delete(User $actor, string $list, Lookup $row, AuditService $audit): void

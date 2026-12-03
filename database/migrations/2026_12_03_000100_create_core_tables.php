@@ -43,7 +43,9 @@ return new class extends Migration
             $table->string('number')->unique();
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
             $table->string('action');
-            $table->nullableMorphs('auditable');
+            $table->string('auditable_type')->nullable();
+            $table->string('auditable_id', 40)->nullable();
+            $table->index(['auditable_type', 'auditable_id']);
             $table->json('old_values')->nullable();
             $table->json('new_values')->nullable();
             $table->timestamps();
