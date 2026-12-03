@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Lookup;
 
+use App\Models\Lookups\Lookup;
 use App\Services\LookupCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -35,6 +36,8 @@ class SaveLookupRequest extends FormRequest
             'code' => $creating ? ['nullable', 'string', 'max:40', 'regex:/^[a-z0-9_]+$/'] : ['prohibited'],
             'name' => [$presence, 'string', 'max:120'],
             'description' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'icon' => ['sometimes', 'nullable', 'string', 'max:60', 'regex:/^i-[a-z0-9]+-[a-z0-9-]+$/'],
+            'tone' => ['sometimes', 'nullable', 'in:'.implode(',', Lookup::TONES)],
             'sort_order' => ['sometimes', 'integer', 'between:0,1000'],
             'is_active' => ['sometimes', 'boolean'],
             ...$extra,

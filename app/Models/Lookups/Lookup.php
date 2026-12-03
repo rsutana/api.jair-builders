@@ -16,6 +16,8 @@ use Illuminate\Validation\Rules\Exists;
  * @property string $code
  * @property string $name
  * @property string|null $description
+ * @property string|null $icon Iconify name shown on choice tiles (e.g. i-lucide-package-x)
+ * @property string|null $tone primary|secondary|success|warning|error|neutral
  * @property int $sort_order
  * @property bool $is_active
  * @property bool $is_system
@@ -42,6 +44,13 @@ abstract class Lookup extends Model
      * @var list<string>
      */
     public const SYSTEM_LOCKED_FIELDS = [];
+
+    /**
+     * Colors a row's choice tile may use (Nuxt UI semantic colors).
+     *
+     * @var list<string>
+     */
+    public const TONES = ['primary', 'secondary', 'success', 'warning', 'error', 'neutral'];
 
     protected $primaryKey = 'code';
 

@@ -6,6 +6,7 @@ use App\Models\Lookups\Role;
 use App\Services\LookupRegistry;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Rows every store needs in the lookup tables. Run by the lookup migration (so tests have them)
@@ -85,6 +86,74 @@ class LookupSeeder extends Seeder
     }
 
     /**
+     * How choice tiles show each row: Iconify icon, tone (primary|secondary|success|warning|error|neutral)
+     * and a one-line description. Applied only where the row has none yet, so Owner edits stay.
+     *
+     * @return array<string, array<string, array{0: string, 1: string, 2?: string}>>
+     */
+    public static function presentation(): array
+    {
+        return [
+            'adjustment_reasons' => [
+                'damaged' => ['i-lucide-package-x', 'error', 'Broken or unusable'],
+                'expired' => ['i-lucide-calendar-x', 'warning', 'Past its use-by date'],
+                'theft_or_loss' => ['i-lucide-shield-alert', 'error', "Missing, can't be found"],
+                'count_correction' => ['i-lucide-clipboard-check', 'secondary', "Shelf count doesn't match"],
+                'found_stock' => ['i-lucide-package-search', 'success', 'Turned up after a count'],
+                'opening_balance' => ['i-lucide-flag', 'neutral', 'Starting quantity'],
+            ],
+            'adjustment_modes' => [
+                'count' => ['i-lucide-clipboard-list', 'secondary', "Type what's on the shelf"],
+                'delta' => ['i-lucide-diff', 'secondary', 'Add or take away units'],
+            ],
+            'customer_types' => [
+                'business' => ['i-lucide-building-2', 'secondary', 'Contractor or company, can buy on credit'],
+                'individual' => ['i-lucide-user', 'neutral', 'A person, pays on the spot'],
+            ],
+            'payment_methods' => [
+                'cash' => ['i-lucide-banknote', 'success'],
+                'ewallet' => ['i-lucide-smartphone', 'secondary'],
+                'card' => ['i-lucide-credit-card', 'secondary'],
+                'account' => ['i-lucide-notebook-pen', 'warning'],
+                'check' => ['i-lucide-file-check', 'secondary'],
+                'bank' => ['i-lucide-landmark', 'secondary'],
+            ],
+            'refund_methods' => [
+                'cash' => ['i-lucide-banknote', 'success', 'Hand back cash'],
+                'original' => ['i-lucide-undo-2', 'secondary', 'Back to the card or e-wallet used'],
+                'credit' => ['i-lucide-wallet', 'warning', "Lowers the customer's balance"],
+            ],
+            'negative_stock_policies' => [
+                'override' => ['i-lucide-shield-check', 'warning'],
+                'block' => ['i-lucide-ban', 'error'],
+            ],
+            'roles' => [
+                'owner' => ['i-lucide-crown', 'primary'],
+                'clerk' => ['i-lucide-scan-barcode', 'secondary'],
+            ],
+        ];
+    }
+
+    /**
+     * Fill icon, tone and description from presentation() where still empty.
+     */
+    public static function applyPresentation(): void
+    {
+        foreach (self::presentation() as $table => $rows) {
+            foreach ($rows as $code => $look) {
+                DB::table($table)->where('code', $code)->whereNull('icon')->update(['icon' => $look[0]]);
+                DB::table($table)->where('code', $code)->whereNull('tone')->update(['tone' => $look[1]]);
+
+                if (isset($look[2])) {
+                    DB::table($table)->where('code', $code)->whereNull('description')->update(['description' => $look[2]]);
+                }
+            }
+        }
+
+        app(LookupRegistry::class)->forget();
+    }
+
+    /**
      * Every permission the code checks: code, name, group, description.
      *
      * @return list<array{0: string, 1: string, 2: string, 3: string}>
@@ -131,6 +200,10 @@ class LookupSeeder extends Seeder
 
         foreach (self::rolePermissions() as $role => $permissions) {
             DB::table('role_permissions')->insertOrIgnore(array_map(fn (string $permission): array => ['role_code' => $role, 'permission_code' => $permission], $permissions));
+        }
+
+        if (Schema::hasColumn('units', 'icon')) {
+            self::applyPresentation();
         }
 
         app(LookupRegistry::class)->forget();

@@ -20,6 +20,8 @@ class RoleResource extends JsonResource
             'code' => $this->code,
             'name' => $this->name,
             'description' => $this->description,
+            'icon' => $this->icon,
+            'tone' => $this->tone,
             'is_active' => $this->is_active,
             'is_system' => $this->is_system,
             'permissions' => Role::permissionsFor($this->code),

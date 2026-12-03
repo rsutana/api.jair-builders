@@ -4,6 +4,7 @@ use App\Models\Customer;
 use App\Models\Lookups\DocumentType;
 use App\Models\Product;
 use App\Services\DocumentNumberService;
+use Database\Seeders\LookupSeeder;
 
 beforeEach(function () {
     seedStore();
@@ -93,4 +94,25 @@ it('keeps the list editor owner-only', function () {
     $this->getJson('/api/v1/lookups')->assertOk();
     $this->postJson('/api/v1/lookups/units', ['name' => 'Bundle'])->assertForbidden();
     $this->patchJson('/api/v1/lookups/units/bag', ['name' => 'Sack'])->assertForbidden();
+});
+
+it('serves icon, tone and description for choice tiles and lets the owner change them', function () {
+    $this->getJson('/api/v1/lookups')
+        ->assertJsonFragment(['code' => 'damaged', 'name' => 'Damaged', 'description' => 'Broken or unusable', 'icon' => 'i-lucide-package-x', 'tone' => 'error']);
+
+    $this->patchJson('/api/v1/lookups/adjustment-reasons/expired', ['icon' => 'i-lucide-clock', 'tone' => 'neutral', 'description' => 'Too old to sell'])
+        ->assertOk()
+        ->assertJsonPath('icon', 'i-lucide-clock')
+        ->assertJsonPath('tone', 'neutral');
+
+    $this->patchJson('/api/v1/lookups/adjustment-reasons/expired', ['icon' => '<svg>', 'tone' => 'purple'])
+        ->assertJsonValidationErrors(['icon', 'tone']);
+});
+
+it('keeps owner edits when the lookup seeder runs again', function () {
+    $this->patchJson('/api/v1/lookups/customer-types/business', ['description' => 'Contractors'])->assertOk();
+
+    (new LookupSeeder)->run();
+
+    $this->getJson('/api/v1/lookups')->assertJsonFragment(['code' => 'business', 'description' => 'Contractors']);
 });
