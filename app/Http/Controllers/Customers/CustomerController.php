@@ -5,11 +5,15 @@ namespace App\Http\Controllers\Customers;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Customer\IndexCustomerRequest;
 use App\Http\Requests\Customer\StoreCustomerRequest;
+use App\Http\Requests\Customer\UpdateCustomerRequest;
+use App\Http\Resources\CustomerDetailResource;
 use App\Http\Resources\CustomerResource;
 use App\Models\Customer;
+use App\Models\CustomerPayment;
 use App\Services\CustomerAccountService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class CustomerController extends Controller
@@ -49,7 +53,28 @@ class CustomerController extends Controller
                 'overdue' => $customers->filter(fn (Customer $c): bool => $balances[$c->id]['overdue'] > 0)->count(),
                 'nocredit' => $customers->filter(fn (Customer $c): bool => (float) $c->credit_limit <= 0 && ! $c->is_system)->count(),
             ],
+            'totals' => $request->user()->can('manage-customers') ? [
+                'owed' => round(array_sum(array_column($balances, 'balance')), 2),
+                'overdue' => round(array_sum(array_column($balances, 'overdue')), 2),
+                'accounts_with_balance' => count(array_filter($balances, fn (array $row): bool => $row['balance'] > 0)),
+                'collected_this_month' => round((float) CustomerPayment::query()->where('created_at', '>=', today()->startOfMonth())->sum('amount'), 2),
+            ] : null,
         ]]);
+    }
+
+    public function show(Request $request, Customer $customer): CustomerDetailResource
+    {
+        abort_unless($request->user()->can('manage-customers'), 403);
+
+        return new CustomerDetailResource($customer);
+    }
+
+    public function update(UpdateCustomerRequest $request, Customer $customer): CustomerDetailResource
+    {
+        abort_if($customer->is_system, 422, 'The walk-in customer can’t be edited.');
+        $customer->update($request->validated());
+
+        return new CustomerDetailResource($customer);
     }
 
     public function store(StoreCustomerRequest $request): JsonResponse

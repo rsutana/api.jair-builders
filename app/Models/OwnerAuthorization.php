@@ -56,6 +56,6 @@ class OwnerAuthorization extends Model
      */
     public function usedFor(): MorphTo
     {
-        return $this->morphTo('used_for');
+        return $this->morphTo(__FUNCTION__, 'used_for_type', 'used_for_id');
     }
 }

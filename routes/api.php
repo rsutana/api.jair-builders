@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Controllers\Admin\DataExportController;
+use App\Http\Controllers\Admin\SettingsController;
+use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Catalog\CategoryController;
@@ -7,10 +10,13 @@ use App\Http\Controllers\Catalog\ProductController;
 use App\Http\Controllers\Catalog\ProductImportController;
 use App\Http\Controllers\Catalog\ProductPriceController;
 use App\Http\Controllers\Catalog\SupplierController;
+use App\Http\Controllers\Customers\CustomerAccountController;
 use App\Http\Controllers\Customers\CustomerController;
 use App\Http\Controllers\OwnerAuthorizationController;
 use App\Http\Controllers\Purchasing\GoodsReceiptController;
 use App\Http\Controllers\Purchasing\PurchaseOrderController;
+use App\Http\Controllers\Reports\DashboardController;
+use App\Http\Controllers\Reports\ReportController;
 use App\Http\Controllers\Sales\HeldSaleController;
 use App\Http\Controllers\Sales\PosQuoteController;
 use App\Http\Controllers\Sales\SaleController;
@@ -63,9 +69,30 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (
 
     Route::get('customers', [CustomerController::class, 'index'])->name('customers.index');
     Route::post('customers', [CustomerController::class, 'store'])->name('customers.store');
+    Route::get('customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
+    Route::patch('customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
+    Route::patch('customers/{customer}/credit', [CustomerAccountController::class, 'credit'])->name('customers.credit');
+    Route::post('customers/{customer}/payments', [CustomerAccountController::class, 'payment'])->name('customers.payments.store');
 
     Route::get('purchase-orders/suggestions', [PurchaseOrderController::class, 'suggestions'])->name('purchase-orders.suggestions');
     Route::apiResource('purchase-orders', PurchaseOrderController::class)->except('destroy');
     Route::post('purchase-orders/{purchaseOrder}/receipts', [GoodsReceiptController::class, 'storeForOrder'])->name('purchase-orders.receipts.store');
     Route::post('goods-receipts', [GoodsReceiptController::class, 'storeDirect'])->name('goods-receipts.store');
+
+    Route::get('dashboard', [DashboardController::class, 'show'])->name('dashboard');
+    Route::get('nav-counts', [DashboardController::class, 'navCounts'])->name('nav-counts');
+    Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::get('reports/{report}', [ReportController::class, 'show'])->name('reports.show');
+
+    Route::get('users', [UserController::class, 'index'])->name('users.index');
+    Route::post('users', [UserController::class, 'store'])->name('users.store');
+    Route::patch('users/{user}', [UserController::class, 'update'])->name('users.update');
+    Route::post('users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
+    Route::put('users/{user}/pin', [UserController::class, 'setPin'])->name('users.pin');
+
+    Route::patch('settings', [SettingsController::class, 'update'])->name('settings.update');
+    Route::get('settings/numbering', [SettingsController::class, 'numbering'])->name('settings.numbering');
+    Route::get('exports', [DataExportController::class, 'index'])->name('exports.index');
+    Route::post('exports', [DataExportController::class, 'store'])->name('exports.store');
+    Route::get('exports/{export}/download', [DataExportController::class, 'download'])->name('exports.download');
 });

@@ -49,7 +49,7 @@ class ProductController extends Controller
                 'damaged' => (clone $base)->where('qty_damaged', '>', 0)->count(),
             ],
             'stock_value' => $request->user()->can('view-cost')
-                ? round((float) Product::query()->where('is_active', true)->selectRaw('COALESCE(SUM(qty_on_hand * COALESCE(average_cost, 0)), 0) as value')->value('value'), 2)
+                ? round((float) Product::query()->where('is_active', true)->selectRaw('COALESCE(SUM(CASE WHEN qty_on_hand > 0 THEN qty_on_hand ELSE 0 END * COALESCE(average_cost, 0)), 0) as value')->value('value'), 2)
                 : null,
         ]]);
     }

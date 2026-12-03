@@ -59,7 +59,7 @@ class ProductResource extends JsonResource
             'gross_profit' => $profit,
             'margin_pct' => $profit !== null && $price > 0 ? round($profit / $price * 100, 1) : null,
             'markup_pct' => $profit !== null && $cost > 0 ? round($profit / $cost * 100, 1) : null,
-            'stock_value' => round((float) $this->qty_on_hand * ($cost ?? 0), 2),
+            'stock_value' => round(max(0.0, (float) $this->qty_on_hand) * ($cost ?? 0), 2),
             'damaged_value' => round((float) $this->qty_damaged * ($cost ?? 0), 2),
         ];
     }

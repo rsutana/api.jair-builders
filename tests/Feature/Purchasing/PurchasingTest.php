@@ -4,6 +4,7 @@ use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\StockMovement;
 use App\Models\Supplier;
+use App\Services\ReceivingService;
 
 beforeEach(function () {
     $this->owner = actingAsOwner();
@@ -150,4 +151,16 @@ it('is owner-only', function () {
 
     $this->getJson('/api/v1/purchase-orders')->assertForbidden();
     $this->postJson('/api/v1/goods-receipts', [])->assertForbidden();
+});
+
+it('accepts whole quantities passed as integers by internal callers', function () {
+    $po = orderPo(['lines' => [['product_id' => $this->screw->id, 'qty_ordered' => 60, 'unit_cost' => 41]]]);
+
+    $receipt = app(ReceivingService::class)->post(
+        $this->owner, $po, $this->supplier,
+        [['product_id' => $this->screw->id, 'purchase_order_line_id' => lineFor($po, $this->screw), 'qty_good' => 60, 'qty_damaged' => 0, 'unit_cost' => 41]],
+        0, 'DR-1', null,
+    );
+
+    expect($receipt->number)->toStartWith('GR-');
 });

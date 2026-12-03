@@ -36,6 +36,7 @@ class DatabaseSeeder extends Seeder
         $suppliers = $this->seedSuppliers();
         $this->seedCustomers();
         $this->seedProducts($stock, $owner, $categories, $suppliers);
+        $this->call(DemoSeeder::class);
     }
 
     private function seedUsers(): User

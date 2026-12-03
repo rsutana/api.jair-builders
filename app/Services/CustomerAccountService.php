@@ -2,17 +2,28 @@
 
 namespace App\Services;
 
+use App\Enums\CustomerPaymentMethod;
+use App\Enums\DocumentType;
 use App\Enums\SaleStatus;
+use App\Exceptions\BusinessRuleException;
 use App\Models\Customer;
+use App\Models\CustomerPayment;
 use App\Models\Sale;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Charge-account figures: what a customer owes, what is late and how much more they may charge.
  */
 class CustomerAccountService
 {
+    public function __construct(
+        private DocumentNumberService $numbers,
+        private AuditService $audit,
+    ) {}
+
     /**
      * @return Builder<Sale>
      */
@@ -92,5 +103,75 @@ class CustomerAccountService
         }
 
         return $result;
+    }
+
+    /**
+     * Apply an amount to open charge invoices, oldest due date first.
+     *
+     * @return list<array{sale: Sale, applied: float, remaining: float}>
+     */
+    public function allocate(Customer $customer, float $amount, bool $lock = false): array
+    {
+        $balance = $this->balance($customer);
+
+        if ($amount <= 0) {
+            throw new BusinessRuleException('Enter an amount greater than 0.', ['amount' => ['Enter an amount.']]);
+        }
+
+        if ($amount > $balance + 0.001) {
+            throw new BusinessRuleException("{$customer->name} owes only ₱".number_format($balance, 2).'.', ['amount' => ['Amount is too high.']]);
+        }
+
+        $left = round($amount, 2);
+        $rows = [];
+        $invoices = $this->openInvoices($customer)->orderBy('due_date')->orderBy('id')->when($lock, fn (Builder $query) => $query->lockForUpdate())->get();
+
+        foreach ($invoices as $sale) {
+            $open = (float) $sale->balance_due;
+            $applied = round(min($left, $open), 2);
+            $left = round($left - $applied, 2);
+            $rows[] = ['sale' => $sale, 'applied' => $applied, 'remaining' => round($open - $applied, 2)];
+        }
+
+        return $rows;
+    }
+
+    public function postPayment(User $user, Customer $customer, float $amount, CustomerPaymentMethod $method, ?string $reference): CustomerPayment
+    {
+        return DB::transaction(function () use ($user, $customer, $amount, $method, $reference): CustomerPayment {
+            $rows = $this->allocate($customer, $amount, lock: true);
+
+            $payment = CustomerPayment::query()->create([
+                'number' => $this->numbers->next(DocumentType::Payment),
+                'customer_id' => $customer->id,
+                'amount' => round($amount, 2),
+                'method' => $method,
+                'reference' => $reference,
+                'user_id' => $user->id,
+            ]);
+
+            foreach ($rows as $row) {
+                if ($row['applied'] <= 0) {
+                    continue;
+                }
+                $payment->allocations()->create(['sale_id' => $row['sale']->id, 'amount' => $row['applied']]);
+                $row['sale']->update(['balance_due' => $row['remaining']]);
+            }
+
+            return $payment;
+        });
+    }
+
+    public function changeCredit(User $user, Customer $customer, float $limit, int $termsDays): Customer
+    {
+        if ($customer->is_system) {
+            throw new BusinessRuleException('The walk-in customer can’t have credit.');
+        }
+
+        $old = ['credit_limit' => (float) $customer->credit_limit, 'terms_days' => $customer->terms_days];
+        $customer->update(['credit_limit' => $limit, 'terms_days' => $limit > 0 ? $termsDays : 0]);
+        $this->audit->record($user, 'customer.credit', $customer, $old, ['credit_limit' => $limit, 'terms_days' => $customer->terms_days]);
+
+        return $customer;
     }
 }

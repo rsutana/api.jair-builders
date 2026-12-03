@@ -32,7 +32,12 @@ class ReceivingService
      */
     public function preview(?PurchaseOrder $order, array $lines, float $freight): array
     {
-        $lines = array_values(array_filter($lines, fn (array $line): bool => $line['qty_good'] > 0 || $line['qty_damaged'] > 0));
+        $lines = array_values(array_filter(array_map(fn (array $line): array => [
+            ...$line,
+            'qty_good' => round((float) $line['qty_good'], 3),
+            'qty_damaged' => round((float) $line['qty_damaged'], 3),
+            'unit_cost' => (float) $line['unit_cost'],
+        ], $lines), fn (array $line): bool => $line['qty_good'] > 0 || $line['qty_damaged'] > 0));
 
         if ($lines === []) {
             throw new BusinessRuleException('Count at least one line.', ['lines' => ['Nothing was counted.']]);
