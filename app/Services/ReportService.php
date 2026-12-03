@@ -27,13 +27,13 @@ class ReportService
      * @var array<string, array{group: string, title: string, periodic: bool}>
      */
     public const LIBRARY = [
-        'sales-summary' => ['group' => 'Sales', 'title' => 'Sales summary', 'periodic' => true],
-        'gross-profit' => ['group' => 'Profit', 'title' => 'Gross profit by category', 'periodic' => true],
-        'inventory-valuation' => ['group' => 'Inventory', 'title' => 'Inventory valuation', 'periodic' => false],
-        'reorder' => ['group' => 'Inventory', 'title' => 'Low stock and reorder', 'periodic' => false],
-        'overrides' => ['group' => 'Control', 'title' => 'Overrides and voids', 'periodic' => true],
-        'receivables-aging' => ['group' => 'Customers', 'title' => 'Receivables aging', 'periodic' => false],
-        'purchases' => ['group' => 'Purchasing', 'title' => 'Purchases by supplier', 'periodic' => true],
+        'sales-summary' => ['group' => 'Sales', 'title' => 'Sales summary', 'periodic' => true, 'icon' => 'i-lucide-receipt-text'],
+        'gross-profit' => ['group' => 'Profit', 'title' => 'Gross profit by category', 'periodic' => true, 'icon' => 'i-lucide-trending-up'],
+        'inventory-valuation' => ['group' => 'Inventory', 'title' => 'Inventory valuation', 'periodic' => false, 'icon' => 'i-lucide-warehouse'],
+        'reorder' => ['group' => 'Inventory', 'title' => 'Low stock and reorder', 'periodic' => false, 'icon' => 'i-lucide-package-minus'],
+        'overrides' => ['group' => 'Control', 'title' => 'Overrides and voids', 'periodic' => true, 'icon' => 'i-lucide-shield-alert'],
+        'receivables-aging' => ['group' => 'Customers', 'title' => 'Receivables aging', 'periodic' => false, 'icon' => 'i-lucide-calendar-clock'],
+        'purchases' => ['group' => 'Purchasing', 'title' => 'Purchases by supplier', 'periodic' => true, 'icon' => 'i-lucide-truck'],
     ];
 
     public function __construct(

@@ -83,3 +83,11 @@ it('names the document each override was used on', function () {
     $this->actingAs($this->owner);
     $this->getJson('/api/v1/reports/overrides?period=today')->assertJsonPath('rows.0.document', $number);
 });
+
+it('lists the report library with an icon for each report', function () {
+    $this->getJson('/api/v1/reports')
+        ->assertOk()
+        ->assertJsonCount(7)
+        ->assertJsonPath('0', ['key' => 'sales-summary', 'group' => 'Sales', 'title' => 'Sales summary', 'periodic' => true, 'icon' => 'i-lucide-receipt-text'])
+        ->assertJsonStructure(['*' => ['key', 'group', 'title', 'periodic', 'icon']]);
+});
