@@ -173,3 +173,11 @@ it('filters sales by day and finds by number', function () {
     $this->getJson('/api/v1/sales?day=yesterday')->assertJsonCount(1, 'data');
     $this->getJson('/api/v1/sales?search=00377')->assertJsonCount(1, 'data');
 });
+
+it('filters sales by the current calendar month', function () {
+    $this->travelTo(now()->setDate(2026, 5, 20)->setTime(10, 0));
+    Sale::factory()->create(['cashier_id' => $this->clerk->id, 'created_at' => '2026-04-30 18:00:00']);
+    $first = Sale::factory()->create(['cashier_id' => $this->clerk->id, 'created_at' => '2026-05-01 08:00:00']);
+
+    $this->getJson('/api/v1/sales?day=month')->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $first->id);
+});
