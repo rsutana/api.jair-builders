@@ -137,10 +137,10 @@ class ReportService
             'rows' => $rows,
             'totals' => ['period' => 'Total', ...$totals],
             'kpis' => [
-                $this->kpi('Net sales', $totals['net'], 'money'),
-                $this->kpi('Sales', $totals['sales'], 'int'),
-                $this->kpi('Average sale', $totals['sales'] ? round($totals['net'] / $totals['sales'], 2) : 0, 'money'),
-                $this->kpi('Discounts given', $totals['discounts'], 'money', 'warning'),
+                $this->kpi('Net sales', $totals['net'], 'money', 'i-lucide-receipt-text'),
+                $this->kpi('Sales', $totals['sales'], 'int', 'i-lucide-shopping-cart'),
+                $this->kpi('Average sale', $totals['sales'] ? round($totals['net'] / $totals['sales'], 2) : 0, 'money', 'i-lucide-calculator'),
+                $this->kpi('Discounts given', $totals['discounts'], 'money', 'i-lucide-badge-percent', 'warning'),
             ],
             'note' => 'Net sales match the dashboard for the same period. Voided sales are excluded.',
         ];
@@ -178,10 +178,10 @@ class ReportService
             'rows' => $rows,
             'totals' => ['category' => 'Total', ...$totals],
             'kpis' => [
-                $this->kpi('Net sales', $totals['net'], 'money'),
-                $this->kpi('Gross profit', $totals['profit'], 'money', 'success'),
-                $this->kpi('Gross margin', $totals['margin'], 'pct'),
-                $this->kpi('Markup', $totals['markup'], 'pct'),
+                $this->kpi('Net sales', $totals['net'], 'money', 'i-lucide-receipt-text'),
+                $this->kpi('Gross profit', $totals['profit'], 'money', 'i-lucide-trending-up', 'success'),
+                $this->kpi('Gross margin', $totals['margin'], 'pct', 'i-lucide-percent'),
+                $this->kpi('Markup', $totals['markup'], 'pct', 'i-lucide-tag'),
             ],
             'note' => 'Margin = gross profit ÷ net sales. Markup = gross profit ÷ cost. Cost is the moving average cost at the time of sale.',
         ];
@@ -213,9 +213,9 @@ class ReportService
             'rows' => $rows,
             'totals' => ['product' => 'Total', 'value' => round($total, 2)],
             'kpis' => [
-                $this->kpi('Value at average cost', round($total, 2), 'money'),
-                $this->kpi('Products in stock', count($rows), 'int'),
-                $this->kpi('Largest', $rows[0]['product'] ?? '—', 'text'),
+                $this->kpi('Value at average cost', round($total, 2), 'money', 'i-lucide-warehouse'),
+                $this->kpi('Products in stock', count($rows), 'int', 'i-lucide-boxes'),
+                $this->kpi('Largest', $rows[0]['product'] ?? '—', 'text', 'i-lucide-trophy'),
             ],
             'note' => 'Never valued at the latest purchase price.',
         ];
@@ -248,9 +248,9 @@ class ReportService
             'rows' => $rows,
             'totals' => null,
             'kpis' => [
-                $this->kpi('Out of stock', count(array_filter($rows, fn (array $row): bool => $row['available'] <= 0)), 'int', 'error'),
-                $this->kpi('Below reorder level', count(array_filter($rows, fn (array $row): bool => $row['available'] > 0)), 'int', 'warning'),
-                $this->kpi('Already on order', count(array_filter($rows, fn (array $row): bool => $row['on_order'] > 0)), 'int'),
+                $this->kpi('Out of stock', count(array_filter($rows, fn (array $row): bool => $row['available'] <= 0)), 'int', 'i-lucide-package-x', 'error'),
+                $this->kpi('Below reorder level', count(array_filter($rows, fn (array $row): bool => $row['available'] > 0)), 'int', 'i-lucide-package-minus', 'warning'),
+                $this->kpi('Already on order', count(array_filter($rows, fn (array $row): bool => $row['on_order'] > 0)), 'int', 'i-lucide-truck'),
             ],
             'note' => 'Suggested order = maximum stock − available − already on order.',
         ];
@@ -289,9 +289,9 @@ class ReportService
             'rows' => $rows,
             'totals' => ['when' => 'Total', 'amount' => round((float) array_sum(array_column($rows, 'amount')), 2)],
             'kpis' => [
-                $this->kpi('Authorizations', count($rows), 'int'),
-                $this->kpi('Value affected', round((float) array_sum(array_column($rows, 'amount')), 2), 'money'),
-                $this->kpi('Voided sales', $voids, 'int', $voids ? 'warning' : 'success'),
+                $this->kpi('Authorizations', count($rows), 'int', 'i-lucide-shield-check'),
+                $this->kpi('Value affected', round((float) array_sum(array_column($rows, 'amount')), 2), 'money', 'i-lucide-banknote'),
+                $this->kpi('Voided sales', $voids, 'int', 'i-lucide-ban', $voids ? 'warning' : 'success'),
             ],
             'note' => 'Three wrong PINs in a row lock the pad for 5 minutes.',
         ];
@@ -332,9 +332,9 @@ class ReportService
             'rows' => $rows,
             'totals' => ['customer' => 'Total', ...$totals],
             'kpis' => [
-                $this->kpi('Total owed', $totals['total'], 'money'),
-                $this->kpi('Late', round($totals['late_30'] + $totals['late_60'] + $totals['late_over'], 2), 'money', 'warning'),
-                $this->kpi('Accounts late', count(array_filter($rows, fn (array $row): bool => $row['total'] - $row['current'] > 0)).' of '.count($rows), 'text'),
+                $this->kpi('Total owed', $totals['total'], 'money', 'i-lucide-wallet'),
+                $this->kpi('Late', round($totals['late_30'] + $totals['late_60'] + $totals['late_over'], 2), 'money', 'i-lucide-calendar-clock', 'warning'),
+                $this->kpi('Accounts late', count(array_filter($rows, fn (array $row): bool => $row['total'] - $row['current'] > 0)).' of '.count($rows), 'text', 'i-lucide-users'),
             ],
             'note' => 'Days late count from the invoice due date (charge date + terms).',
         ];
@@ -369,9 +369,9 @@ class ReportService
             'rows' => $rows,
             'totals' => ['supplier' => 'Total', ...$totals],
             'kpis' => [
-                $this->kpi('Value received', $totals['value'], 'money'),
-                $this->kpi('Receipts posted', $totals['receipts'], 'int'),
-                $this->kpi('Still on order', $totals['on_order'], 'money'),
+                $this->kpi('Value received', $totals['value'], 'money', 'i-lucide-banknote'),
+                $this->kpi('Receipts posted', $totals['receipts'], 'int', 'i-lucide-package-check'),
+                $this->kpi('Still on order', $totals['on_order'], 'money', 'i-lucide-truck'),
             ],
             'note' => 'Supplier invoices and payments are tracked from v1.1.',
         ];
@@ -386,11 +386,11 @@ class ReportService
     }
 
     /**
-     * @return array{label: string, value: float|int|string|null, type: string, tone: string}
+     * @return array{label: string, value: float|int|string|null, type: string, icon: string, tone: string}
      */
-    private function kpi(string $label, float|int|string|null $value, string $type, string $tone = 'default'): array
+    private function kpi(string $label, float|int|string|null $value, string $type, string $icon, string $tone = 'default'): array
     {
-        return ['label' => $label, 'value' => $value, 'type' => $type, 'tone' => $tone];
+        return ['label' => $label, 'value' => $value, 'type' => $type, 'icon' => $icon, 'tone' => $tone];
     }
 
     /**

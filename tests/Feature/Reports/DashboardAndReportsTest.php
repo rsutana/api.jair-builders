@@ -45,7 +45,7 @@ it('takes returns and voids out of net sales', function () {
 it('builds every report and exports CSV', function (string $key) {
     $this->getJson("/api/v1/reports/{$key}?period=week")
         ->assertOk()
-        ->assertJsonStructure(['key', 'title', 'group', 'period_label', 'description', 'columns', 'rows', 'kpis', 'note']);
+        ->assertJsonStructure(['key', 'title', 'group', 'period_label', 'description', 'columns', 'rows', 'kpis' => ['*' => ['label', 'value', 'type', 'icon', 'tone']], 'note']);
 
     $this->get("/api/v1/reports/{$key}?period=mtd&format=csv")
         ->assertOk()

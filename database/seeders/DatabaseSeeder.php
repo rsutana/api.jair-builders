@@ -59,12 +59,21 @@ class DatabaseSeeder extends Seeder
      */
     private function seedCategories(): array
     {
-        $names = ['cement' => 'Cement & masonry', 'steel' => 'Steel & roofing', 'lumber' => 'Lumber', 'electrical' => 'Electrical', 'plumbing' => 'Plumbing', 'paint' => 'Paint', 'fasteners' => 'Fasteners', 'tools' => 'Tools'];
+        $categories = [
+            'cement' => ['Cement & masonry', 'i-lucide-brick-wall'],
+            'steel' => ['Steel & roofing', 'i-lucide-construction'],
+            'lumber' => ['Lumber', 'i-lucide-trees'],
+            'electrical' => ['Electrical', 'i-lucide-zap'],
+            'plumbing' => ['Plumbing', 'i-lucide-droplets'],
+            'paint' => ['Paint', 'i-lucide-paint-roller'],
+            'fasteners' => ['Fasteners', 'i-lucide-bolt'],
+            'tools' => ['Tools', 'i-lucide-hammer'],
+        ];
         $ids = [];
         $order = 0;
 
-        foreach ($names as $slug => $name) {
-            $ids[$slug] = Category::query()->updateOrCreate(['slug' => $slug], ['name' => $name, 'sort_order' => ++$order])->id;
+        foreach ($categories as $slug => [$name, $icon]) {
+            $ids[$slug] = Category::query()->updateOrCreate(['slug' => $slug], ['name' => $name, 'icon' => $icon, 'sort_order' => ++$order])->id;
         }
 
         return $ids;

@@ -20,6 +20,9 @@ class CategoryResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'slug' => $this->slug,
+            'icon' => $this->icon,
+            'sort_order' => $this->sort_order,
+            'product_count' => $this->whenCounted('products'),
         ];
     }
 }

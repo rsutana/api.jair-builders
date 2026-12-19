@@ -43,6 +43,9 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (
     Route::post('authorizations', [OwnerAuthorizationController::class, 'store'])->middleware('throttle:30,1')->name('authorizations.store');
 
     Route::get('categories', [CategoryController::class, 'index'])->name('categories.index');
+    Route::post('categories', [CategoryController::class, 'store'])->name('categories.store');
+    Route::patch('categories/{category}', [CategoryController::class, 'update'])->name('categories.update');
+    Route::delete('categories/{category}', [CategoryController::class, 'destroy'])->name('categories.destroy');
     Route::get('suppliers', [SupplierController::class, 'index'])->name('suppliers.index');
 
     Route::get('products/import/template', [ProductImportController::class, 'template'])->name('products.import.template');

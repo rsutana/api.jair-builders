@@ -42,7 +42,7 @@ class ProductImportService
         }
 
         $header = array_map(fn (?string $column): string => strtolower(trim((string) $column)), $header);
-        $categories = Category::query()->get()->mapWithKeys(fn (Category $category): array => [strtolower($category->name) => $category->id, $category->slug => $category->id]);
+        $categories = $this->categoryIds();
         $seen = [];
         $rowNumber = 1;
 
@@ -107,5 +107,19 @@ class ProductImportService
         fclose($handle);
 
         return $result;
+    }
+
+    /**
+     * Category ids by lowercase name and by slug. A name wins over another category's slug, which
+     * stays the same when a category is renamed.
+     *
+     * @return array<array-key, int>
+     */
+    private function categoryIds(): array
+    {
+        $categories = Category::query()->get();
+
+        return $categories->mapWithKeys(fn (Category $category): array => [strtolower($category->name) => $category->id])->all()
+            + $categories->pluck('id', 'slug')->all();
     }
 }
