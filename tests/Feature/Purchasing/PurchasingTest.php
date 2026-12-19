@@ -43,6 +43,15 @@ it('creates a numbered purchase order without touching stock', function () {
         ->and(StockMovement::query()->count())->toBe(0);
 });
 
+it('lists purchase orders with more than one line', function () {
+    $po = orderPo();
+
+    $this->getJson('/api/v1/purchase-orders')
+        ->assertOk()
+        ->assertJsonPath('data.0.number', $po->number)
+        ->assertJsonPath('data.0.line_count', 3);
+});
+
 it('previews the new moving average cost with freight spread by value', function () {
     $po = orderPo();
 

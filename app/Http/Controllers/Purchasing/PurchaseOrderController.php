@@ -25,7 +25,7 @@ class PurchaseOrderController extends Controller
         $status = $request->query('status');
 
         $orders = PurchaseOrder::query()
-            ->with(['supplier', 'lines'])
+            ->with(['supplier', 'lines.product'])
             ->when($status === 'open', fn (Builder $query) => $query->whereIn('status', [PurchaseOrderStatus::DRAFT, PurchaseOrderStatus::ORDERED, PurchaseOrderStatus::PARTIALLY_RECEIVED]))
             ->when(is_string($status) && PurchaseOrderStatus::cached()->has($status), fn (Builder $query) => $query->where('status', $status))
             ->orderByRaw("CASE status WHEN 'ordered' THEN 0 WHEN 'partially_received' THEN 1 WHEN 'draft' THEN 2 ELSE 3 END")
