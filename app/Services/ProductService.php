@@ -54,6 +54,28 @@ class ProductService
     }
 
     /**
+     * Save details and, when it differs, the price in one go: a refused price saves nothing.
+     *
+     * @param  array<string, mixed>  $data  validated UpdateProductRequest data
+     */
+    public function update(User $user, Product $product, array $data): Product
+    {
+        $price = (float) ($data['price'] ?? $product->price);
+        $minPrice = (float) ($data['min_price'] ?? $product->min_price);
+        unset($data['price'], $data['min_price']);
+
+        return DB::transaction(function () use ($user, $product, $data, $price, $minPrice): Product {
+            $product->update($data);
+
+            if ($this->isNewPrice($product, $price, $minPrice)) {
+                $this->changePrice($user, $product, $price, $minPrice);
+            }
+
+            return $product;
+        });
+    }
+
+    /**
      * Change the selling price (and optionally the minimum price), logged as PRC-….
      */
     public function changePrice(User $user, Product $product, float $price, ?float $minPrice = null): PriceChange
@@ -67,7 +89,7 @@ class ProductService
             );
         }
 
-        if (abs($price - (float) $product->price) < 0.005 && abs($newMin - (float) $product->min_price) < 0.005) {
+        if (! $this->isNewPrice($product, $price, $newMin)) {
             throw new BusinessRuleException('Nothing changed.', ['price' => ['Enter a different price.']]);
         }
 
@@ -86,5 +108,10 @@ class ProductService
 
             return $change;
         });
+    }
+
+    private function isNewPrice(Product $product, float $price, float $minPrice): bool
+    {
+        return abs($price - (float) $product->price) >= 0.005 || abs($minPrice - (float) $product->min_price) >= 0.005;
     }
 }

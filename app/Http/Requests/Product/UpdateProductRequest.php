@@ -15,7 +15,7 @@ class UpdateProductRequest extends FormRequest
     }
 
     /**
-     * Price and minimum price change through POST /products/{id}/price so they are logged.
+     * A new price or minimum price goes through ProductService::changePrice(), so it is logged.
      *
      * @return array<string, mixed>
      */
@@ -31,12 +31,22 @@ class UpdateProductRequest extends FormRequest
             'preferred_supplier_id' => ['sometimes', 'nullable', 'integer', 'exists:suppliers,id'],
             'unit' => ['sometimes', Unit::rule()],
             'barcode' => ['sometimes', 'nullable', 'string', 'max:64', Rule::unique('products', 'barcode')->ignore($product->id)],
-            'wholesale_price' => ['sometimes', 'nullable', 'numeric', 'gt:0', 'lt:'.(float) $product->price],
+            'price' => ['sometimes', 'required', 'numeric', 'gt:0', 'max:9999999'],
+            'min_price' => ['sometimes', 'required', 'numeric', 'gt:0'],
+            'wholesale_price' => ['sometimes', 'nullable', 'numeric', 'gt:0', $this->has('price') ? 'lt:price' : 'lt:'.(float) $product->price],
             'wholesale_min_qty' => ['sometimes', 'nullable', 'required_with:wholesale_price', 'numeric', 'gt:1'],
             'reorder_level' => ['sometimes', 'numeric', 'gte:0'],
             'max_stock' => ['sometimes', 'numeric', 'gte:0'],
             'is_decimal_qty' => ['sometimes', 'boolean'],
             'is_active' => ['sometimes', 'boolean'],
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ['price.gt' => 'Enter a price greater than 0.'];
     }
 }

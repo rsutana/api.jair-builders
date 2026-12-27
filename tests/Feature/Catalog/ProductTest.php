@@ -108,15 +108,41 @@ it('forbids clerks from creating, editing or repricing products', function () {
     $this->postJson("/api/v1/products/{$product->id}/price", ['price' => 1])->assertForbidden();
 });
 
-it('updates product details but not the price', function () {
-    actingAsOwner();
-    $product = Product::factory()->for($this->category)->priced(285, 245)->create();
+it('updates details and price together, logging the price change', function () {
+    actingAsOwner(['name' => 'Ana Reyes']);
+    $product = Product::factory()->for($this->category)->priced(285, 245, 265)->create();
 
-    $this->patchJson("/api/v1/products/{$product->id}", ['name' => 'Cement 40kg', 'reorder_level' => 60, 'price' => 1])
+    $this->patchJson("/api/v1/products/{$product->id}", ['name' => 'Cement 40kg', 'reorder_level' => 60, 'price' => 290, 'min_price' => 270])
         ->assertOk()
         ->assertJsonPath('name', 'Cement 40kg')
         ->assertJsonPath('reorder_level', 60)
-        ->assertJsonPath('price', 285);
+        ->assertJsonPath('price', 290)
+        ->assertJsonPath('min_price', 270)
+        ->assertJsonCount(1, 'price_history')
+        ->assertJsonPath('price_history.0.old_price', 285)
+        ->assertJsonPath('price_history.0.user.name', 'Ana Reyes')
+        ->assertJsonPath('price_history.0.number', fn (string $number) => str_starts_with($number, 'PRC-'));
+});
+
+it('logs no price change when an update sends the same price', function () {
+    actingAsOwner();
+    $product = Product::factory()->for($this->category)->priced(285, 245, 265)->create();
+
+    $this->patchJson("/api/v1/products/{$product->id}", ['name' => 'Cement 40kg', 'price' => 285, 'min_price' => 265])
+        ->assertOk()
+        ->assertJsonPath('name', 'Cement 40kg')
+        ->assertJsonCount(0, 'price_history');
+});
+
+it('saves nothing when an update has a price below the minimum', function () {
+    actingAsOwner();
+    $product = Product::factory()->for($this->category)->priced(285, 245, 265)->create(['name' => 'Cement']);
+
+    $this->patchJson("/api/v1/products/{$product->id}", ['name' => 'Cement 40kg', 'price' => 250])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['min_price']);
+
+    expect($product->refresh())->name->toBe('Cement')->price->toEqual(285);
 });
 
 it('changes the price with a numbered history entry', function () {

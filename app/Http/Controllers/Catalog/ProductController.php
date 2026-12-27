@@ -80,7 +80,7 @@ class ProductController extends Controller
 
     public function update(UpdateProductRequest $request, Product $product): ProductResource
     {
-        $product->update($request->validated());
+        $this->products->update($request->user(), $product, $request->validated());
 
         return new ProductResource($this->loadPriceHistory($product->load(['category', 'brand', 'preferredSupplier'])));
     }
