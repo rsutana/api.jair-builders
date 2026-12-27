@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Lookups\CustomerType;
@@ -140,13 +141,15 @@ class DatabaseSeeder extends Seeder
             ['TOL-006', 'Adjustable Wrench 10 in', 'tools', 'piece', 480, 360, 9, 0, 10, 24, 440, 'metro', false, null],
         ];
 
+        $brands = $this->seedBrands($categories);
+
         foreach ($rows as [$sku, $name, $category, $unit, $price, $cost, $onHand, $damaged, $reorder, $max, $min, $supplier, $isDecimal, $wholesale]) {
             if (Product::query()->where('sku', $sku)->exists()) {
                 continue;
             }
 
             $product = Product::query()->create([
-                'sku' => $sku, 'name' => $name, 'category_id' => $categories[$category], 'preferred_supplier_id' => $suppliers[$supplier],
+                'sku' => $sku, 'name' => $name, 'category_id' => $categories[$category], 'brand_id' => $brands[$sku] ?? null, 'preferred_supplier_id' => $suppliers[$supplier],
                 'unit' => $unit, 'barcode' => $this->makerBarcode($sku, $isDecimal),
                 'price' => $price, 'min_price' => $min, 'average_cost' => $cost, 'reorder_level' => $reorder, 'max_stock' => $max,
                 'is_decimal_qty' => $isDecimal,
@@ -164,6 +167,32 @@ class DatabaseSeeder extends Seeder
                 $stock->move($product, StockMovementType::ADJUSTMENT, StockBucket::DAMAGED, $damaged, $owner, note: 'Opening balance · damaged');
             }
         }
+    }
+
+    /**
+     * Made-up brands for some of the demo products, one of them in two categories.
+     *
+     * @param  array<string, int>  $categories
+     * @return array<string, int> brand id by product SKU
+     */
+    private function seedBrands(array $categories): array
+    {
+        $rows = [
+            'Tibay' => [['cement'], ['CEM-001', 'HB-004']],
+            'Kidlat' => [['electrical'], ['WIR-002', 'ET-001']],
+            'Agos' => [['plumbing'], ['PVC-012', 'TEF-001']],
+            'Kulay Pro' => [['paint'], ['PNT-005']],
+            'Panday' => [['fasteners', 'tools'], ['TOL-006']],
+        ];
+        $ids = [];
+
+        foreach ($rows as $name => [$slugs, $skus]) {
+            $brand = Brand::query()->firstOrCreate(['name' => $name]);
+            $brand->categories()->sync(array_map(fn (string $slug): int => $categories[$slug], $slugs));
+            $ids += array_fill_keys($skus, $brand->id);
+        }
+
+        return $ids;
     }
 
     /**

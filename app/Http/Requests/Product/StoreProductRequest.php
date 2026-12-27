@@ -28,6 +28,7 @@ class StoreProductRequest extends FormRequest
             'sku' => ['required', 'string', 'max:40', 'regex:/^[A-Z0-9-]+$/', 'unique:products,sku'],
             'name' => ['required', 'string', 'max:160'],
             'category_id' => ['required', 'integer', 'exists:categories,id'],
+            'brand_id' => ['nullable', 'integer', 'exists:brands,id'],
             'preferred_supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
             'unit' => ['required', Unit::rule()],
             'barcode' => ['nullable', 'string', 'max:64', 'unique:products,barcode'],

@@ -2,26 +2,28 @@
 
 namespace App\Services;
 
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Lookups\Unit;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 class ProductImportService
 {
     /**
      * @var list<string>
      */
-    public const COLUMNS = ['sku', 'name', 'category', 'unit', 'price', 'cost', 'min_price', 'reorder_level', 'max_stock', 'barcode', 'is_decimal_qty', 'opening_qty'];
+    public const COLUMNS = ['sku', 'name', 'category', 'brand', 'unit', 'price', 'cost', 'min_price', 'reorder_level', 'max_stock', 'barcode', 'is_decimal_qty', 'opening_qty'];
 
     public function __construct(private ProductService $products) {}
 
     public function template(): string
     {
         return implode(',', self::COLUMNS)."\n"
-            ."CEM-002,Portland Cement 50kg,Cement & masonry,bag,340,290,320,30,200,,0,40\n";
+            ."CEM-002,Portland Cement 50kg,Cement & masonry,,bag,340,290,320,30,200,,0,40\n";
     }
 
     /**
@@ -43,6 +45,7 @@ class ProductImportService
 
         $header = array_map(fn (?string $column): string => strtolower(trim((string) $column)), $header);
         $categories = $this->categoryIds();
+        $brands = $this->brandIds();
         $seen = [];
         $rowNumber = 1;
 
@@ -62,10 +65,12 @@ class ProductImportService
                 continue;
             }
 
+            $brandName = trim((string) ($row['brand'] ?? ''));
             $data = [
                 'sku' => $sku,
                 'name' => trim((string) ($row['name'] ?? '')),
                 'category_id' => $categories[strtolower(trim((string) ($row['category'] ?? '')))] ?? null,
+                'brand_id' => $brands[Str::lower($brandName)] ?? null,
                 'unit' => strtolower(trim((string) ($row['unit'] ?? ''))),
                 'price' => $row['price'] ?? null,
                 'average_cost' => ($row['cost'] ?? '') !== '' ? $row['cost'] : null,
@@ -81,6 +86,7 @@ class ProductImportService
                 'sku' => ['required', 'string', 'max:40', 'regex:/^[A-Z0-9-]+$/'],
                 'name' => ['required', 'string', 'max:160'],
                 'category_id' => ['required'],
+                'brand_id' => $brandName !== '' ? ['required'] : ['nullable'],
                 'unit' => ['required', Unit::rule()],
                 'price' => ['required', 'numeric', 'gt:0'],
                 'average_cost' => ['nullable', 'numeric', 'gte:0'],
@@ -91,6 +97,7 @@ class ProductImportService
                 'opening_qty' => ['numeric', 'gte:0'],
             ], [
                 'category_id.required' => 'Unknown category.',
+                'brand_id.required' => 'Unknown brand. Add it in Users & settings → Brands first.',
             ]);
 
             if ($validator->fails()) {
@@ -121,5 +128,15 @@ class ProductImportService
 
         return $categories->mapWithKeys(fn (Category $category): array => [strtolower($category->name) => $category->id])->all()
             + $categories->pluck('id', 'slug')->all();
+    }
+
+    /**
+     * Brand ids by lowercase name.
+     *
+     * @return array<array-key, int>
+     */
+    private function brandIds(): array
+    {
+        return Brand::query()->get()->mapWithKeys(fn (Brand $brand): array => [Str::lower($brand->name) => $brand->id])->all();
     }
 }

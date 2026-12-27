@@ -24,6 +24,7 @@ class ProductController extends Controller
         $base = Product::query()
             ->search($request->validated('search'))
             ->when($request->validated('category_id'), fn (Builder $query, int|string $id) => $query->where('category_id', $id))
+            ->when($request->validated('brand_id'), fn (Builder $query, int|string $id) => $query->where('brand_id', $id))
             ->when($request->has('is_active') || ! $request->user()->can('manage-products'), fn (Builder $query) => $query->where('is_active', $request->has('is_active') ? $request->boolean('is_active') : true));
 
         $filtered = (clone $base)->tap(fn (Builder $query) => match ($request->validated('filter')) {
@@ -35,7 +36,7 @@ class ProductController extends Controller
         });
 
         $products = $filtered
-            ->with(['category', 'preferredSupplier'])
+            ->with(['category', 'brand', 'preferredSupplier'])
             ->orderBy($request->validated('sort') ?? 'name')
             ->paginate((int) ($request->validated('per_page') ?? 50))
             ->withQueryString();
@@ -58,10 +59,10 @@ class ProductController extends Controller
     {
         abort_unless($request->user()->can('manage-products') || $request->user()->can('use-pos'), 403);
 
-        $product->load(['category', 'preferredSupplier']);
+        $product->load(['category', 'brand', 'preferredSupplier']);
 
         if ($request->user()->can('manage-products')) {
-            $product->load(['priceChanges' => fn ($query) => $query->with('user')->latest('id')->limit(10)]);
+            $this->loadPriceHistory($product);
         }
 
         return new ProductResource($product);
@@ -71,7 +72,7 @@ class ProductController extends Controller
     {
         $product = $this->products->create($request->user(), $request->productData());
 
-        return (new ProductResource($product->load(['category', 'preferredSupplier'])))
+        return (new ProductResource($product->load(['category', 'brand', 'preferredSupplier'])))
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
     }
@@ -80,6 +81,11 @@ class ProductController extends Controller
     {
         $product->update($request->validated());
 
-        return new ProductResource($product->load(['category', 'preferredSupplier']));
+        return new ProductResource($this->loadPriceHistory($product->load(['category', 'brand', 'preferredSupplier'])));
+    }
+
+    private function loadPriceHistory(Product $product): Product
+    {
+        return $product->load(['priceChanges' => fn ($query) => $query->with('user')->latest('id')->limit(10)]);
     }
 }

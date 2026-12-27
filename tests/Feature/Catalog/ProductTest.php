@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\PriceChange;
 use App\Models\Product;
@@ -154,4 +155,50 @@ it('lists categories and suppliers', function () {
 
     $this->getJson('/api/v1/categories')->assertOk()->assertJsonPath('0.slug', 'cement');
     $this->getJson('/api/v1/suppliers')->assertOk();
+});
+
+it('sets, changes and clears the brand of a product', function () {
+    actingAsOwner();
+    [$tibay, $agos] = Brand::factory()->count(2)->sequence(['name' => 'Tibay'], ['name' => 'Agos'])->create();
+
+    $id = $this->postJson('/api/v1/products', [
+        'sku' => 'CEM-009', 'name' => 'Cement 40kg', 'category_id' => $this->category->id, 'unit' => 'bag', 'price' => 285, 'brand_id' => $tibay->id,
+    ])->assertCreated()->assertJsonPath('brand', ['id' => $tibay->id, 'name' => 'Tibay'])->json('id');
+
+    $this->patchJson("/api/v1/products/{$id}", ['brand_id' => $agos->id])->assertOk()->assertJsonPath('brand.name', 'Agos');
+    $this->patchJson("/api/v1/products/{$id}", ['brand_id' => null])->assertOk()->assertJsonPath('brand', null)->assertJsonPath('brand_id', null);
+});
+
+it('refuses an unknown brand and a blank name on update', function () {
+    actingAsOwner();
+    $product = Product::factory()->for($this->category)->create();
+
+    $this->patchJson("/api/v1/products/{$product->id}", ['brand_id' => 999, 'name' => ''])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['brand_id', 'name' => 'required']);
+});
+
+it('keeps the price history in the answer to an update', function () {
+    actingAsOwner();
+    $product = Product::factory()->for($this->category)->priced(285, 245, 265)->create();
+    $this->postJson("/api/v1/products/{$product->id}/price", ['price' => 290])->assertOk();
+
+    $this->patchJson("/api/v1/products/{$product->id}", ['name' => 'Cement'])->assertOk()->assertJsonCount(1, 'price_history');
+});
+
+it('finds products by brand name and filters them by brand', function () {
+    actingAsOwner();
+    $tibay = Brand::factory()->create(['name' => 'Tibay']);
+    Product::factory()->for($this->category)->for($tibay)->create(['sku' => 'CEM-001', 'name' => 'Portland Cement']);
+    Product::factory()->for($this->category)->for(Brand::factory()->create(['name' => 'Agos']))->create(['sku' => 'PVC-012', 'name' => 'PVC Pipe']);
+    Product::factory()->for($this->category)->create(['sku' => 'NL-003', 'name' => 'Common Nail']);
+
+    foreach (['search=tiba', "brand_id={$tibay->id}"] as $query) {
+        $this->getJson("/api/v1/products?{$query}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.sku', 'CEM-001')
+            ->assertJsonPath('data.0.brand.name', 'Tibay')
+            ->assertJsonPath('meta.counts.all', 1);
+    }
 });

@@ -25,8 +25,9 @@ class UpdateProductRequest extends FormRequest
         $product = $this->route('product');
 
         return [
-            'name' => ['sometimes', 'string', 'max:160'],
+            'name' => ['sometimes', 'required', 'string', 'max:160'],
             'category_id' => ['sometimes', 'integer', 'exists:categories,id'],
+            'brand_id' => ['sometimes', 'nullable', 'integer', 'exists:brands,id'],
             'preferred_supplier_id' => ['sometimes', 'nullable', 'integer', 'exists:suppliers,id'],
             'unit' => ['sometimes', Unit::rule()],
             'barcode' => ['sometimes', 'nullable', 'string', 'max:64', Rule::unique('products', 'barcode')->ignore($product->id)],

@@ -23,6 +23,7 @@ class IndexProductRequest extends FormRequest
             'search' => ['nullable', 'string', 'max:100'],
             'filter' => ['nullable', 'in:all,low,out,nocost,damaged'],
             'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+            'brand_id' => ['nullable', 'integer', 'exists:brands,id'],
             'is_active' => ['nullable', 'boolean'],
             'sort' => ['nullable', 'in:name,sku,price,qty_on_hand'],
             'per_page' => ['nullable', 'integer', 'between:1,500'],

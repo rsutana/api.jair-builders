@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Http\UploadedFile;
@@ -30,4 +31,24 @@ it('serves a template and is owner-only', function () {
 
     actingAsClerk();
     $this->get('/api/v1/products/import/template')->assertForbidden();
+});
+
+it('matches the optional brand column by name and reports unknown brands', function () {
+    actingAsOwner();
+    Category::factory()->create(['name' => 'Cement', 'slug' => 'cement']);
+    $tibay = Brand::factory()->create(['name' => 'Tibay']);
+
+    $csv = "sku,name,category,brand,unit,price\n"
+        ."A-1,With brand,Cement, TIBAY ,bag,10\n"
+        ."A-2,No brand,Cement,,bag,10\n"
+        ."A-3,Typo,Cement,Tibayy,bag,10\n";
+
+    $this->postJson('/api/v1/products/import', ['file' => UploadedFile::fake()->createWithContent('products.csv', $csv)])
+        ->assertOk()
+        ->assertJsonPath('imported', 2)
+        ->assertJsonPath('errors.0.sku', 'A-3')
+        ->assertJsonPath('errors.0.messages', ['Unknown brand. Add it in Users & settings → Brands first.']);
+
+    expect(Product::query()->orderBy('sku')->pluck('brand_id', 'sku')->all())->toBe(['A-1' => $tibay->id, 'A-2' => null])
+        ->and(Brand::query()->count())->toBe(1);
 });

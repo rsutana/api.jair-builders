@@ -52,6 +52,14 @@ class Product extends Model
     }
 
     /**
+     * @return BelongsTo<Brand, $this>
+     */
+    public function brand(): BelongsTo
+    {
+        return $this->belongsTo(Brand::class);
+    }
+
+    /**
      * @return BelongsTo<Supplier, $this>
      */
     public function preferredSupplier(): BelongsTo
@@ -124,7 +132,8 @@ class Product extends Model
         $query->where(function (Builder $inner) use ($term): void {
             $inner->where('name', 'like', "%{$term}%")
                 ->orWhere('sku', 'like', "%{$term}%")
-                ->orWhere('barcode', $term);
+                ->orWhere('barcode', $term)
+                ->orWhereHas('brand', fn (Builder $brand) => $brand->where('name', 'like', "%{$term}%"));
         });
     }
 

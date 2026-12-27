@@ -21,7 +21,7 @@ class ProductPriceController extends Controller
             $request->validated('min_price') !== null ? (float) $request->validated('min_price') : null,
         );
 
-        $product->load(['category', 'preferredSupplier', 'priceChanges' => fn ($query) => $query->with('user')->latest('id')->limit(10)]);
+        $product->load(['category', 'brand', 'preferredSupplier', 'priceChanges' => fn ($query) => $query->with('user')->latest('id')->limit(10)]);
 
         return (new ProductResource($product))->additional(['number' => $change->number]);
     }

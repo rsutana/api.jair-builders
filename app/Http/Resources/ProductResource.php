@@ -28,6 +28,8 @@ class ProductResource extends JsonResource
             'name' => $this->name,
             'category' => $this->whenLoaded('category', fn (): CategoryResource => new CategoryResource($this->category)),
             'category_id' => $this->category_id,
+            'brand' => $this->whenLoaded('brand', fn (): ?array => $this->brand ? ['id' => $this->brand->id, 'name' => $this->brand->name] : null),
+            'brand_id' => $this->brand_id,
             'preferred_supplier' => $this->whenLoaded('preferredSupplier', fn (): ?array => $this->preferredSupplier ? ['id' => $this->preferredSupplier->id, 'name' => $this->preferredSupplier->name] : null),
             'preferred_supplier_id' => $this->preferred_supplier_id,
             'unit' => $this->unit,
