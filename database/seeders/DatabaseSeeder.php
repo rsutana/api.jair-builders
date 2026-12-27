@@ -17,6 +17,7 @@ use App\Services\BarcodeService;
 use App\Services\SettingsService;
 use App\Services\StockService;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
 {
@@ -50,6 +51,11 @@ class DatabaseSeeder extends Seeder
         ]);
         User::query()->updateOrCreate(['username' => 'mark'], [
             'name' => 'Mark Dizon', 'email' => null, 'password' => 'password', 'role' => Role::CLERK, 'is_active' => false,
+        ]);
+
+        User::query()->updateOrCreate(['mobile' => '09178001122'], [
+            'name' => 'Rey Mendoza', 'password' => Str::random(64), 'login_pin' => '246813', 'role' => Role::EMPLOYEE,
+            'emergency_contact_name' => 'Nena Mendoza', 'emergency_contact_mobile' => '0918 200 3344',
         ]);
 
         return $owner;

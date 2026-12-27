@@ -7,9 +7,12 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class StoreAuthorizationRequest extends FormRequest
 {
+    /**
+     * Only people who sell or handle sales ask for approvals; others must not get to try PINs here.
+     */
     public function authorize(): bool
     {
-        return true;
+        return $this->user()->can('use-pos') || $this->user()->can('view-own-sales');
     }
 
     /**

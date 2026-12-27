@@ -17,6 +17,8 @@ class UserFactory extends Factory
 
     protected static ?string $pin;
 
+    protected static ?string $loginPin;
+
     /**
      * @return array<string, mixed>
      */
@@ -46,6 +48,20 @@ class UserFactory extends Factory
     public function clerk(): static
     {
         return $this->state(fn (array $attributes): array => ['role' => Role::CLERK]);
+    }
+
+    /**
+     * Signs in with a mobile number and the PIN 246813.
+     */
+    public function employee(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'role' => Role::EMPLOYEE,
+            'username' => null,
+            'email' => null,
+            'mobile' => fake()->unique()->numerify('09#########'),
+            'login_pin' => static::$loginPin ??= Hash::make('246813'),
+        ]);
     }
 
     public function inactive(): static

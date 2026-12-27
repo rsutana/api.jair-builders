@@ -63,6 +63,11 @@ function makeClerk(array $attributes = []): User
     return User::factory()->clerk()->create($attributes);
 }
 
+function makeEmployee(array $attributes = []): User
+{
+    return User::factory()->employee()->create($attributes);
+}
+
 function actingAsOwner(array $attributes = []): User
 {
     $owner = makeOwner($attributes);
@@ -77,4 +82,12 @@ function actingAsClerk(array $attributes = []): User
     test()->actingAs($clerk);
 
     return $clerk;
+}
+
+function actingAsEmployee(array $attributes = []): User
+{
+    $employee = makeEmployee($attributes);
+    test()->actingAs($employee);
+
+    return $employee;
 }

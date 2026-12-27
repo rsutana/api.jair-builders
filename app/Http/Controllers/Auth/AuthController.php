@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\ChangePasswordRequest;
+use App\Http\Requests\Auth\ChangePinRequest;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Http\Requests\Auth\PinLoginRequest;
 use App\Http\Resources\UserResource;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
@@ -14,14 +17,12 @@ class AuthController extends Controller
 {
     public function login(LoginRequest $request): UserResource
     {
-        $user = $request->authenticatedUser();
+        return $this->signIn($request, $request->authenticatedUser());
+    }
 
-        Auth::guard('web')->login($user, $request->boolean('remember'));
-        $request->session()->regenerate();
-
-        $user->forceFill(['last_login_at' => now()])->save();
-
-        return new UserResource($user);
+    public function loginWithPin(PinLoginRequest $request): UserResource
+    {
+        return $this->signIn($request, $request->authenticatedUser());
     }
 
     public function me(Request $request): UserResource
@@ -48,6 +49,24 @@ class AuthController extends Controller
             'pin' => $user->canAuthorizeOverrides() ? ($data['pin'] ?? null) : null,
             'must_change_password' => false,
         ], fn (mixed $value): bool => $value !== null))->save();
+
+        return new UserResource($user);
+    }
+
+    public function changePin(ChangePinRequest $request): UserResource
+    {
+        $user = $request->user();
+        $user->forceFill(['login_pin' => $request->validated('pin'), 'must_change_password' => false])->save();
+
+        return new UserResource($user);
+    }
+
+    private function signIn(Request $request, User $user): UserResource
+    {
+        Auth::guard('web')->login($user, $request->boolean('remember'));
+        $request->session()->regenerate();
+
+        $user->forceFill(['last_login_at' => now()])->save();
 
         return new UserResource($user);
     }

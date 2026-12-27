@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Customer;
 use App\Models\Lookups\PaymentMethod;
+use App\Models\Lookups\TimePunchType;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\Supplier;
@@ -13,6 +14,7 @@ use App\Services\PurchaseOrderService;
 use App\Services\ReceivingService;
 use App\Services\ReturnService;
 use App\Services\SaleService;
+use App\Services\TimeClockService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 
@@ -22,7 +24,7 @@ use Illuminate\Support\Carbon;
  */
 class DemoSeeder extends Seeder
 {
-    public function run(SaleService $sales, ReturnService $returns, PurchaseOrderService $orders, ReceivingService $receiving, CustomerAccountService $accounts): void
+    public function run(SaleService $sales, ReturnService $returns, PurchaseOrderService $orders, ReceivingService $receiving, CustomerAccountService $accounts, TimeClockService $clock): void
     {
         if (Sale::query()->exists()) {
             return;
@@ -106,6 +108,35 @@ class DemoSeeder extends Seeder
         $at(0, '10:02');
         $sales->complete($ana, ['customer_id' => $walkIn->id, 'lines' => [$line('COC-212', 2), $line('TEF-001', 3)], 'payment_method' => 'cash', 'amount_received' => 500]);
 
+        $this->seedTimeClock($clock, $at);
+
         Carbon::setTestNow();
+    }
+
+    /**
+     * Six days on the time clock, one of them without a time out.
+     *
+     * @param  callable(int, string): void  $at
+     */
+    private function seedTimeClock(TimeClockService $clock, callable $at): void
+    {
+        $rey = User::query()->where('mobile', '09178001122')->firstOrFail();
+        $forgottenDay = 4;
+
+        foreach (range(6, 1) as $day) {
+            $late = ($day * 7) % 20;
+            $taps = [
+                [sprintf('08:%02d', $late), TimePunchType::TIME_IN], [sprintf('12:%02d', $late), TimePunchType::BREAK_START],
+                [sprintf('12:%02d', $late + 35), TimePunchType::BREAK_END], [sprintf('17:%02d', $late + 10), TimePunchType::TIME_OUT],
+            ];
+
+            foreach ($day === $forgottenDay ? array_slice($taps, 0, 3) : $taps as [$time, $type]) {
+                $at($day, $time);
+                $clock->punch($rey, $type, [
+                    'ip_address' => '192.0.2.24', 'latitude' => 14.5995, 'longitude' => 120.9842, 'location_accuracy_m' => 12 + $day,
+                    'device_id' => 'demo-phone', 'device_model' => 'SM-A546E', 'platform' => 'Android', 'user_agent' => null, 'device_time' => null,
+                ]);
+            }
+        }
     }
 }

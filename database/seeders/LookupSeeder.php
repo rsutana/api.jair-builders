@@ -87,6 +87,17 @@ class LookupSeeder extends Seeder
             'roles' => self::rows([
                 ['owner', 'Owner / Admin', ['description' => 'Everything']],
                 ['clerk', 'Sales Clerk', ['description' => 'POS, sales, returns']],
+                ['employee', 'Employee', ['description' => 'Time clock on their phone']],
+            ]),
+            'time_punch_types' => self::rows([
+                ['time_in', 'Time in', ['icon' => 'i-lucide-log-in', 'tone' => 'success']],
+                ['break_start', 'Break', ['icon' => 'i-lucide-coffee', 'tone' => 'warning']],
+                ['break_end', 'End break', ['icon' => 'i-lucide-play', 'tone' => 'success']],
+                ['time_out', 'Time out', ['icon' => 'i-lucide-log-out', 'tone' => 'error']],
+            ]),
+            'time_entry_types' => self::rows([
+                ['work', 'Work', ['icon' => 'i-lucide-briefcase', 'tone' => 'success', 'is_counted' => true]],
+                ['break', 'Break', ['icon' => 'i-lucide-coffee', 'tone' => 'warning', 'description' => 'Not counted as hours worked', 'is_counted' => false]],
             ]),
         ];
     }
@@ -136,6 +147,7 @@ class LookupSeeder extends Seeder
             'roles' => [
                 'owner' => ['i-lucide-crown', 'primary'],
                 'clerk' => ['i-lucide-scan-barcode', 'secondary'],
+                'employee' => ['i-lucide-hard-hat', 'success'],
             ],
         ];
     }
@@ -179,9 +191,11 @@ class LookupSeeder extends Seeder
             ['manage-purchasing', 'Purchasing and receiving', 'Back office', ''],
             ['manage-customers', 'Customers and charge accounts', 'Back office', 'Credit limits, payments, statements'],
             ['view-reports', 'Dashboard and reports', 'Back office', ''],
+            ['manage-time-records', 'Employee time records', 'Back office', 'See and correct when employees timed in and out'],
             ['manage-users', 'Users and roles', 'Admin', ''],
             ['manage-settings', 'Settings, lists and backups', 'Admin', ''],
             ['authorize-overrides', 'Approve overrides', 'Admin', 'Has a PIN; their own overrides are self-approved and logged'],
+            ['use-time-clock', 'Use the time clock', 'Employee', 'Time in, break and time out on their phone'],
         ];
     }
 
@@ -193,6 +207,7 @@ class LookupSeeder extends Seeder
         return [
             Role::OWNER => array_column(self::permissions(), 0),
             Role::CLERK => ['use-pos', 'view-own-sales', 'create-returns', 'quick-add-customers'],
+            Role::EMPLOYEE => ['use-time-clock'],
         ];
     }
 

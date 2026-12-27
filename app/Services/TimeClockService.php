@@ -1,0 +1,395 @@
+<?php
+
+namespace App\Services;
+
+use App\Data\TimePeriod;
+use App\Exceptions\BusinessRuleException;
+use App\Models\Lookups\TimeEntryType;
+use App\Models\Lookups\TimePunchType;
+use App\Models\TimeEntry;
+use App\Models\TimePunch;
+use App\Models\TimeShift;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Employee time clock: what may be tapped now, the punches themselves, the reports and the Owner's corrections.
+ */
+class TimeClockService
+{
+    public const OUT = 'out';
+
+    public const WORKING = 'working';
+
+    public const ON_BREAK = 'on_break';
+
+    /**
+     * Longest entry a correction may make, to catch a wrong date.
+     */
+    private const MAX_ENTRY_HOURS = TimeShift::MAX_HOURS;
+
+    public function __construct(private AuditService $audit) {}
+
+    /**
+     * @return array{state: string, since: string|null, shift_started_at: string|null, actions: list<string>, server_time: string, week: list<array<string, mixed>>}
+     */
+    public function status(User $user): array
+    {
+        $shift = $this->currentShift($user);
+        $entry = $this->openEntry($shift);
+        $state = $this->state($entry);
+
+        return [
+            'state' => $state,
+            'since' => $entry?->started_at->toIso8601String(),
+            'shift_started_at' => $shift?->started_at->toIso8601String(),
+            'actions' => $this->allowedPunches($state),
+            'server_time' => now()->toIso8601String(),
+            'week' => $this->week($user),
+        ];
+    }
+
+    /**
+     * Record one tap. The user row is locked, so two quick taps can't both count.
+     *
+     * @param  array{ip_address: string|null, latitude: float, longitude: float, location_accuracy_m: int|null, device_id: string|null, device_model: string|null, platform: string|null, user_agent: string|null, device_time: CarbonImmutable|null}  $details
+     */
+    public function punch(User $user, string $type, array $details): TimePunch
+    {
+        return DB::transaction(function () use ($user, $type, $details): TimePunch {
+            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            $shift = $this->currentShift($user);
+            $entry = $this->openEntry($shift);
+            $state = $this->state($entry);
+
+            if (! in_array($type, $this->allowedPunches($state), true)) {
+                throw new BusinessRuleException($this->refusal($state));
+            }
+
+            $now = CarbonImmutable::now()->startOfSecond();
+            $shift ??= TimeShift::query()->create([
+                'user_id' => $user->id,
+                'work_date' => $now->toDateString(),
+                'started_at' => $now,
+            ]);
+            $punch = TimePunch::query()->create([
+                ...$details,
+                'time_shift_id' => $shift->id,
+                'user_id' => $user->id,
+                'type' => $type,
+                'punched_at' => $now,
+            ]);
+            $entry?->update(['ended_at' => $now, 'end_punch_id' => $punch->id]);
+
+            if ($type === TimePunchType::TIME_OUT) {
+                $shift->update(['ended_at' => $now]);
+            } else {
+                TimeEntry::query()->create([
+                    'time_shift_id' => $shift->id,
+                    'user_id' => $user->id,
+                    'type' => $type === TimePunchType::BREAK_START ? TimeEntryType::BREAK : TimeEntryType::WORK,
+                    'started_at' => $now,
+                    'start_punch_id' => $punch->id,
+                ]);
+            }
+
+            return $punch;
+        });
+    }
+
+    /**
+     * Entries of a period, the latest day first and the latest entry first within a day.
+     *
+     * @return Builder<TimeEntry>
+     */
+    public function entries(TimePeriod $period, ?int $userId = null, bool $isMissingOnly = false): Builder
+    {
+        return TimeEntry::query()
+            ->select('time_entries.*')
+            ->join('time_shifts', 'time_shifts.id', '=', 'time_entries.time_shift_id')
+            ->join('users', 'users.id', '=', 'time_entries.user_id')
+            ->where('time_shifts.work_date', '>=', $period->from->toDateString())
+            ->where('time_shifts.work_date', '<', $period->to->addDay()->toDateString())
+            ->when($userId, fn (Builder $query, int $id) => $query->where('time_entries.user_id', $id))
+            ->when($isMissingOnly, fn (Builder $query) => $this->whereMissingTimeOut($query))
+            ->orderByDesc('time_shifts.work_date')
+            ->orderBy('users.name')
+            ->orderBy('time_entries.user_id')
+            ->orderByDesc('time_entries.started_at')
+            ->orderByDesc('time_entries.id');
+    }
+
+    /**
+     * Figures shown above the list, for the whole period and not only the page.
+     *
+     * @return array{first_day: string, last_day: string, total_hours: float, break_hours: float, missing_count: int}
+     */
+    public function summary(TimePeriod $period, ?int $userId = null): array
+    {
+        $entries = $this->entries($period, $userId)->get();
+
+        return [
+            'first_day' => $period->from->toDateString(),
+            'last_day' => $period->to->toDateString(),
+            'total_hours' => $this->workedHours($entries),
+            'break_hours' => $this->breakHours($entries),
+            'missing_count' => $this->whereMissingTimeOut($this->entries($period, $userId))->count(),
+        ];
+    }
+
+    /**
+     * People the time records can be filtered by: everyone who may use the app and anyone with records.
+     *
+     * @return Collection<int, User>
+     */
+    public function employees(): Collection
+    {
+        return User::query()
+            ->whereHas('roleRecord', fn (Builder $query) => $query->where('is_app_login', true))
+            ->orWhereIn('id', TimeShift::query()->select('user_id'))
+            ->orderBy('name')
+            ->get();
+    }
+
+    /**
+     * Change when an entry started or ended. The entry before or after it moves along when the two
+     * touch, so a day keeps no gaps; every changed entry is audited with its old times.
+     *
+     * @param  array{started_at?: CarbonImmutable, ended_at?: CarbonImmutable}  $times
+     */
+    public function correct(User $actor, TimeEntry $entry, array $times, string $reason): TimeEntry
+    {
+        return DB::transaction(function () use ($actor, $entry, $times, $reason): TimeEntry {
+            User::query()->whereKey($entry->user_id)->lockForUpdate()->firstOrFail();
+            $entry->refresh();
+
+            $start = $times['started_at'] ?? $entry->started_at;
+            $end = $times['ended_at'] ?? $entry->ended_at;
+            $this->ensureTimesMakeSense($start, $end);
+
+            $siblings = TimeEntry::query()->where('time_shift_id', $entry->time_shift_id)->whereKeyNot($entry->id)->orderBy('started_at')->orderBy('id')->get();
+            $before = $siblings->last(fn (TimeEntry $other): bool => $other->id < $entry->id && $other->ended_at?->equalTo($entry->started_at) === true);
+            $after = $entry->ended_at === null ? null : $siblings->first(fn (TimeEntry $other): bool => $other->id > $entry->id && $other->started_at->equalTo($entry->ended_at));
+
+            if ($before !== null && $start->lessThan($before->started_at)) {
+                throw $this->refuse('started_at', 'This is before the entry above it started. Correct that one first.');
+            }
+
+            if ($after !== null && $end !== null && $end->greaterThan($after->ended_at ?? CarbonImmutable::now())) {
+                throw $this->refuse('ended_at', 'This is after the next entry ended. Correct that one first.');
+            }
+
+            $this->ensureNoOverlap($entry, $start, $end, array_values(array_filter([$entry->id, $before?->id, $after?->id])));
+
+            $this->applyCorrection($actor, $entry, ['started_at' => $start, 'ended_at' => $end], $reason);
+
+            if ($before !== null) {
+                $this->applyCorrection($actor, $before, ['ended_at' => $start], $reason);
+            }
+
+            if ($after !== null) {
+                $this->applyCorrection($actor, $after, ['started_at' => $end], $reason);
+            }
+
+            $this->syncShift($entry->time_shift_id);
+
+            return $entry->refresh();
+        });
+    }
+
+    /**
+     * The last 7 days, today first, with one line per day.
+     *
+     * @return list<array{date: string, first_in: string|null, last_out: string|null, hours: float, break_hours: float, state: string}>
+     */
+    private function week(User $user): array
+    {
+        $period = TimePeriod::named('last_7_days');
+        $byDate = $this->entries($period, $user->id)->with('shift')->get()
+            ->groupBy(fn (TimeEntry $entry): string => (string) $entry->shift?->work_date->toDateString());
+
+        return array_map(function (int $back) use ($period, $byDate): array {
+            $date = $period->to->subDays($back)->toDateString();
+            /** @var Collection<int, TimeEntry> $entries */
+            $entries = $byDate->get($date, new Collection);
+            $states = $entries->map(fn (TimeEntry $entry): string => $entry->state());
+            $state = match (true) {
+                $entries->isEmpty() => 'none',
+                $states->contains(TimeEntry::RUNNING) => TimeEntry::RUNNING,
+                $states->contains(TimeEntry::MISSING_TIME_OUT) => TimeEntry::MISSING_TIME_OUT,
+                default => TimeEntry::CLOSED,
+            };
+
+            return [
+                'date' => $date,
+                'first_in' => $entries->last()?->started_at->toIso8601String(),
+                'last_out' => $state === TimeEntry::CLOSED ? $entries->max('ended_at')?->toIso8601String() : null,
+                'hours' => $this->workedHours($entries),
+                'break_hours' => $this->breakHours($entries),
+                'state' => $state,
+            ];
+        }, range(0, 6));
+    }
+
+    /**
+     * The open shift, unless it is so old that the time out was forgotten.
+     */
+    private function currentShift(User $user): ?TimeShift
+    {
+        return TimeShift::query()
+            ->where('user_id', $user->id)
+            ->whereNull('ended_at')
+            ->where('started_at', '>', TimeShift::forgottenBefore())
+            ->latest('started_at')
+            ->latest('id')
+            ->first();
+    }
+
+    private function openEntry(?TimeShift $shift): ?TimeEntry
+    {
+        return $shift?->entries()->whereNull('ended_at')->latest('id')->first();
+    }
+
+    private function state(?TimeEntry $entry): string
+    {
+        return match ($entry?->type) {
+            null => self::OUT,
+            TimeEntryType::BREAK => self::ON_BREAK,
+            default => self::WORKING,
+        };
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function allowedPunches(string $state): array
+    {
+        return match ($state) {
+            self::WORKING => [TimePunchType::BREAK_START, TimePunchType::TIME_OUT],
+            self::ON_BREAK => [TimePunchType::BREAK_END, TimePunchType::TIME_OUT],
+            default => [TimePunchType::TIME_IN],
+        };
+    }
+
+    private function refusal(string $state): string
+    {
+        return match ($state) {
+            self::WORKING => 'You are already timed in.',
+            self::ON_BREAK => 'You are on break. End the break or time out.',
+            default => 'You are not timed in.',
+        };
+    }
+
+    /**
+     * @param  Builder<TimeEntry>  $query
+     * @return Builder<TimeEntry>
+     */
+    private function whereMissingTimeOut(Builder $query): Builder
+    {
+        return $query->whereNull('time_entries.ended_at')->where('time_shifts.started_at', '<=', TimeShift::forgottenBefore());
+    }
+
+    /**
+     * @param  Collection<int, TimeEntry>  $entries
+     */
+    private function workedHours(Collection $entries): float
+    {
+        return round((float) $entries->sum(fn (TimeEntry $entry): float => $entry->countedHours()), 2);
+    }
+
+    /**
+     * @param  Collection<int, TimeEntry>  $entries
+     */
+    private function breakHours(Collection $entries): float
+    {
+        return round((float) $entries->sum(fn (TimeEntry $entry): float => (float) $entry->hours() - $entry->countedHours()), 2);
+    }
+
+    private function ensureTimesMakeSense(CarbonImmutable $start, ?CarbonImmutable $end): void
+    {
+        if ($start->isFuture()) {
+            throw $this->refuse('started_at', 'This time has not come yet.');
+        }
+
+        if ($end === null) {
+            return;
+        }
+
+        if ($end->isFuture()) {
+            throw $this->refuse('ended_at', 'This time has not come yet.');
+        }
+
+        if ($end->lessThanOrEqualTo($start)) {
+            throw $this->refuse('ended_at', 'The end must be after the start.');
+        }
+
+        if ($start->diffInHours($end) > self::MAX_ENTRY_HOURS) {
+            throw $this->refuse('ended_at', 'That is longer than '.self::MAX_ENTRY_HOURS.' hours. Check the date.');
+        }
+    }
+
+    /**
+     * @param  list<int>  $ignoredIds
+     */
+    private function ensureNoOverlap(TimeEntry $entry, CarbonImmutable $start, ?CarbonImmutable $end, array $ignoredIds): void
+    {
+        $overlaps = TimeEntry::query()
+            ->where('user_id', $entry->user_id)
+            ->whereKeyNot($ignoredIds)
+            ->where('started_at', '<', $end ?? CarbonImmutable::now())
+            ->where(fn (Builder $query) => $query
+                ->where('ended_at', '>', $start)
+                ->orWhere(fn (Builder $open) => $open->whereNull('ended_at')->where('started_at', '>=', $start)))
+            ->exists();
+
+        if ($overlaps) {
+            throw $this->refuse($end === null ? 'started_at' : 'ended_at', 'This overlaps another entry of the same employee.');
+        }
+    }
+
+    /**
+     * @param  array{started_at?: CarbonImmutable, ended_at?: CarbonImmutable|null}  $times
+     */
+    private function applyCorrection(User $actor, TimeEntry $entry, array $times, string $reason): void
+    {
+        $entry->fill($times);
+
+        if (! $entry->isDirty()) {
+            return;
+        }
+
+        $format = fn (?CarbonImmutable $time): ?string => $time?->format('Y-m-d H:i:s');
+        $old = ['started_at' => $format($entry->getOriginal('started_at')), 'ended_at' => $format($entry->getOriginal('ended_at'))];
+        $entry->fill(['corrected_by' => $actor->id, 'corrected_at' => now(), 'correction_reason' => $reason])->save();
+        $this->audit->record($actor, 'time_entry.corrected', $entry, $old, [
+            'started_at' => $format($entry->started_at),
+            'ended_at' => $format($entry->ended_at),
+            'reason' => $reason,
+        ]);
+    }
+
+    /**
+     * A shift starts and ends with its entries; it stays open while one of them is.
+     */
+    private function syncShift(int $shiftId): void
+    {
+        $shift = TimeShift::query()->with('entries')->findOrFail($shiftId);
+        $first = $shift->entries->sortBy('started_at')->firstOrFail();
+        $isOpen = $shift->entries->contains(fn (TimeEntry $entry): bool => $entry->ended_at === null);
+
+        $shift->update([
+            'work_date' => $first->started_at->toDateString(),
+            'started_at' => $first->started_at,
+            'ended_at' => $isOpen ? null : $shift->entries->max('ended_at'),
+        ]);
+    }
+
+    private function refuse(string $field, string $message): BusinessRuleException
+    {
+        return new BusinessRuleException($message, [$field => [$message]]);
+    }
+}

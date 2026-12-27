@@ -6,12 +6,20 @@ use App\Models\Lookups\Role;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateUserRequest extends FormRequest
 {
     public function authorize(): bool
     {
         return $this->user()->can('manage-users');
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('mobile'))) {
+            $this->merge(['mobile' => User::normalizeMobile($this->input('mobile'))]);
+        }
     }
 
     /**
@@ -25,8 +33,43 @@ class UpdateUserRequest extends FormRequest
         return [
             'name' => ['sometimes', 'string', 'max:120'],
             'email' => ['sometimes', 'nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($target->id)],
-            'role' => ['sometimes', Role::rule()],
+            'role' => ['sometimes', 'string', Role::rule()],
             'is_active' => ['sometimes', 'boolean'],
+            'mobile' => ['sometimes', 'nullable', 'regex:'.User::MOBILE_PATTERN, Rule::unique('users', 'mobile')->ignore($target->id)],
+            'login_pin' => ['sometimes', 'nullable', 'string', 'digits:6'],
+            'emergency_contact_name' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'emergency_contact_mobile' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'mobile.regex' => 'Enter a mobile number like 0917 800 1122.',
+            'mobile.unique' => 'Another user has this mobile number.',
+        ];
+    }
+
+    /**
+     * Whoever ends up with a sign-in PIN needs the mobile number that goes with it.
+     *
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            /** @var User $target */
+            $target = $this->route('user');
+            $hasLogin = $this->has('login_pin') ? $this->filled('login_pin') : $target->login_pin !== null;
+            $hasMobile = $this->has('mobile') ? $this->filled('mobile') : $target->mobile !== null;
+
+            if ($target->signsInWithPin() && $hasLogin && ! $hasMobile) {
+                $validator->errors()->add('mobile', 'Enter the mobile number they sign in with.');
+            }
+        }];
     }
 }

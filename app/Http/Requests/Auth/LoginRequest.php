@@ -2,19 +2,15 @@
 
 namespace App\Http\Requests\Auth;
 
-use App\Exceptions\BusinessRuleException;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class LoginRequest extends FormRequest
 {
-    public const MAX_ATTEMPTS = 5;
-
-    public const LOCK_SECONDS = 900;
+    use LocksAfterFailedAttempts;
 
     public function authorize(): bool
     {
@@ -49,16 +45,7 @@ class LoginRequest extends FormRequest
      */
     public function authenticatedUser(): User
     {
-        $key = $this->throttleKey();
-
-        if (RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
-            $minutes = (int) ceil(RateLimiter::availableIn($key) / 60);
-
-            throw BusinessRuleException::locked(
-                "Too many failed attempts. The account is locked for {$minutes} more ".($minutes === 1 ? 'minute' : 'minutes').'.',
-                RateLimiter::availableIn($key),
-            );
-        }
+        $this->ensureIsNotLocked();
 
         $login = Str::lower(trim($this->string('login')->toString()));
 
@@ -68,7 +55,7 @@ class LoginRequest extends FormRequest
             ->first();
 
         if ($user === null || ! Hash::check($this->string('password')->toString(), $user->password)) {
-            RateLimiter::hit($key, self::LOCK_SECONDS);
+            $this->recordFailedAttempt();
 
             throw ValidationException::withMessages([
                 'login' => 'Username or password is incorrect. After 5 failed attempts the account locks for 15 minutes.',
@@ -81,12 +68,12 @@ class LoginRequest extends FormRequest
             ]);
         }
 
-        RateLimiter::clear($key);
+        $this->clearFailedAttempts();
 
         return $user;
     }
 
-    private function throttleKey(): string
+    protected function throttleKey(): string
     {
         return 'login:'.Str::lower(trim($this->string('login')->toString()));
     }

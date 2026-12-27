@@ -24,6 +24,7 @@ class RoleResource extends JsonResource
             'tone' => $this->tone,
             'is_active' => $this->is_active,
             'is_system' => $this->is_system,
+            'is_app_login' => (bool) $this->is_app_login,
             'permissions' => Role::permissionsFor($this->code),
             'user_count' => $this->users_count ?? null,
         ];

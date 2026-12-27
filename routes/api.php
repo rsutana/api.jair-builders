@@ -29,10 +29,13 @@ use App\Http\Controllers\Stock\DamagedStockController;
 use App\Http\Controllers\Stock\StockAdjustmentController;
 use App\Http\Controllers\Stock\StockMovementController;
 use App\Http\Controllers\StoreSettingController;
+use App\Http\Controllers\TimeClock\TimeClockController;
+use App\Http\Controllers\TimeClock\TimeRecordController;
 use App\Http\Middleware\EnsureUserIsActive;
 use Illuminate\Support\Facades\Route;
 
 Route::post('login', [AuthController::class, 'login'])->name('login');
+Route::post('login/pin', [AuthController::class, 'loginWithPin'])->middleware('throttle:30,1')->name('login.pin');
 Route::post('forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:6,1')->name('password.email');
 Route::post('reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:6,1')->name('password.update');
 
@@ -40,6 +43,7 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (
     Route::get('me', [AuthController::class, 'me'])->name('me');
     Route::post('logout', [AuthController::class, 'logout'])->name('logout');
     Route::put('me/password', [AuthController::class, 'changePassword'])->name('me.password');
+    Route::put('me/pin', [AuthController::class, 'changePin'])->middleware('throttle:10,1')->name('me.pin');
 
     Route::post('authorizations', [OwnerAuthorizationController::class, 'store'])->middleware('throttle:30,1')->name('authorizations.store');
 
@@ -93,6 +97,12 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (
     Route::get('nav-counts', [DashboardController::class, 'navCounts'])->name('nav-counts');
     Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
     Route::get('reports/{report}', [ReportController::class, 'show'])->name('reports.show');
+
+    Route::get('time-clock', [TimeClockController::class, 'show'])->name('time-clock.show');
+    Route::get('time-clock/entries', [TimeClockController::class, 'entries'])->name('time-clock.entries');
+    Route::post('time-clock/punches', [TimeClockController::class, 'punch'])->middleware('throttle:20,1')->name('time-clock.punch');
+    Route::get('time-records', [TimeRecordController::class, 'index'])->name('time-records.index');
+    Route::patch('time-records/{entry}', [TimeRecordController::class, 'update'])->name('time-records.update');
 
     Route::get('users', [UserController::class, 'index'])->name('users.index');
     Route::post('users', [UserController::class, 'store'])->name('users.store');

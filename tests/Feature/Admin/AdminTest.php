@@ -78,7 +78,7 @@ it('queues a data export and builds a zip without secrets', function () {
     $zip->open(Storage::disk('local')->path($export->path));
     $users = (string) $zip->getFromName('users.csv');
     $header = str_getcsv(strtok($users, "\n"), escape: '\\');
-    expect($header)->not->toContain('password')->not->toContain('pin')->not->toContain('remember_token')
+    expect($header)->not->toContain('password')->not->toContain('pin')->not->toContain('login_pin')->not->toContain('remember_token')
         ->and($users)->toContain('Ana Reyes');
     $zip->close();
 

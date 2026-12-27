@@ -24,13 +24,13 @@ class ExportStoreData implements ShouldQueue
         'users', 'store_settings', 'categories', 'brands', 'brand_category', 'suppliers', 'products', 'price_changes', 'stock_movements', 'stock_adjustments',
         'customers', 'sales', 'sale_lines', 'sale_returns', 'sale_return_lines', 'held_sales', 'held_sale_lines',
         'purchase_orders', 'purchase_order_lines', 'goods_receipts', 'goods_receipt_lines', 'customer_payments', 'payment_allocations',
-        'owner_authorizations', 'audit_logs',
+        'owner_authorizations', 'time_shifts', 'time_entries', 'time_punches', 'audit_logs',
     ];
 
     /**
      * @var list<string>
      */
-    private const SECRET_COLUMNS = ['password', 'pin', 'remember_token'];
+    private const SECRET_COLUMNS = ['password', 'pin', 'login_pin', 'remember_token'];
 
     public function __construct(public DataExport $export) {}
 

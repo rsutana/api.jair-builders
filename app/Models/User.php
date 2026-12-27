@@ -16,20 +16,30 @@ use Illuminate\Notifications\Notifiable;
 /**
  * @property int $id
  * @property string $name
- * @property string $username
+ * @property string|null $username
  * @property string|null $email
+ * @property string|null $mobile Philippine mobile as 09XXXXXXXXX
  * @property string $password
- * @property string|null $pin
+ * @property string|null $pin Owner override PIN (4 digits)
+ * @property string|null $login_pin Sign-in PIN (6 digits) of roles with `is_app_login`
  * @property string $role
  * @property bool $is_active
- * @property bool $must_change_password
+ * @property string|null $emergency_contact_name
+ * @property string|null $emergency_contact_mobile
+ * @property string|null $notes
+ * @property bool $must_change_password Also for a temporary sign-in PIN
  * @property CarbonImmutable|null $last_login_at
  */
-#[Hidden(['password', 'pin', 'remember_token'])]
+#[Hidden(['password', 'pin', 'login_pin', 'remember_token'])]
 class User extends Authenticatable implements CanResetPassword
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    /**
+     * What normalizeMobile() makes of a valid number.
+     */
+    public const MOBILE_PATTERN = '/^09\d{9}$/';
 
     /**
      * @var list<string>
@@ -46,6 +56,7 @@ class User extends Authenticatable implements CanResetPassword
             'last_login_at' => 'datetime',
             'password' => 'hashed',
             'pin' => 'hashed',
+            'login_pin' => 'hashed',
             'is_active' => 'boolean',
             'must_change_password' => 'boolean',
         ];
@@ -73,6 +84,30 @@ class User extends Authenticatable implements CanResetPassword
     public function canAuthorizeOverrides(): bool
     {
         return $this->hasPermission('authorize-overrides');
+    }
+
+    /**
+     * The role signs in with a mobile number and PIN (employees).
+     */
+    public function signsInWithPin(): bool
+    {
+        return Role::usesAppLogin($this->role);
+    }
+
+    /**
+     * One way to write a Philippine mobile number: "+63 917 800 1122" and "0917 800 1122" become
+     * "09178001122". Anything else comes back as its digits, for validation to refuse.
+     */
+    public static function normalizeMobile(?string $mobile): ?string
+    {
+        $digits = (string) preg_replace('/\D/', '', (string) $mobile);
+
+        return match (true) {
+            $digits === '' => null,
+            strlen($digits) === 12 && str_starts_with($digits, '63') => '0'.substr($digits, 2),
+            strlen($digits) === 10 && str_starts_with($digits, '9') => '0'.$digits,
+            default => $digits,
+        };
     }
 
     /**

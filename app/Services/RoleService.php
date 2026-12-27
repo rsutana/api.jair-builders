@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\BusinessRuleException;
+use App\Models\Lookups\Permission;
 use App\Models\Lookups\Role;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -51,6 +52,10 @@ class RoleService
             throw new BusinessRuleException('The Owner role always has every permission and stays active.');
         }
 
+        if (isset($data['permissions']) && $role->is_app_login) {
+            $this->guardAppLoginPermissions($role, $data['permissions']);
+        }
+
         if (isset($data['permissions']) && ! in_array('manage-users', $data['permissions'], true)) {
             $this->guardLastAdmin($role);
         }
@@ -86,6 +91,20 @@ class RoleService
 
         $role->delete();
         $this->audit->record($actor, 'role.deleted', null, ['code' => $role->code, 'name' => $role->name]);
+    }
+
+    /**
+     * A 6-digit PIN is too weak to open the counter or the back office.
+     *
+     * @param  list<string>  $permissions
+     */
+    private function guardAppLoginPermissions(Role $role, array $permissions): void
+    {
+        $allowed = Permission::cached()->filter(fn (Permission $permission): bool => $permission->group === Permission::GROUP_EMPLOYEE)->keys()->all();
+
+        if (array_diff($permissions, $allowed) !== []) {
+            throw new BusinessRuleException("“{$role->name}” signs in with a PIN, so it can only have Employee permissions. Use a role with a password for anything else.");
+        }
     }
 
     /**
