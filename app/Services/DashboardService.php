@@ -108,13 +108,13 @@ class DashboardService
             ->whereHas('sale', fn ($query) => $query->whereDate('created_at', $today)->where('status', SaleStatus::COMPLETED))->limit(3)->get();
 
         foreach ($overStock as $line) {
-            $items[] = ['tag' => 'Count', 'tone' => 'warning', 'title' => 'Sold '.$line->product->name.' over stock', 'sub' => 'Count is off; check the rack · '.$line->sale->number, 'link' => '/stock'];
+            $items[] = ['tag' => 'Count', 'tone' => 'warning', 'title' => 'Sold '.$line->product->name.' over stock', 'sub' => 'Count is off; check the rack · '.$line->sale->number, 'link' => '/stock/onhand?sort=qty_on_hand'];
         }
 
         $damaged = Product::query()->where('qty_damaged', '>', 0)->count();
 
         if ($damaged > 0) {
-            $items[] = ['tag' => 'Damaged', 'tone' => 'error', 'title' => "{$damaged} product(s) waiting in Damaged", 'sub' => 'Write off or return to supplier', 'link' => '/stock'];
+            $items[] = ['tag' => 'Damaged', 'tone' => 'error', 'title' => "{$damaged} product(s) waiting in Damaged", 'sub' => 'Write off or return to supplier', 'link' => '/stock/damaged'];
         }
 
         $due = PurchaseOrder::query()->with(['supplier', 'lines'])->whereIn('status', [PurchaseOrderStatus::ORDERED, PurchaseOrderStatus::PARTIALLY_RECEIVED])

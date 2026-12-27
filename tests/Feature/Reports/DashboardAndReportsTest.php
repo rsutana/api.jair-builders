@@ -34,6 +34,18 @@ it('summarises today on the dashboard', function () {
         ->assertJsonPath('top_sellers.0.name', 'Portland Cement');
 });
 
+it('links stock that needs attention to the exact stock view', function () {
+    $this->cement->update(['qty_damaged' => 2]);
+    $this->postJson('/api/v1/sales', [
+        'customer_id' => Customer::walkIn()->id, 'lines' => [cartLine($this->lumber, 7)], 'payment_method' => 'cash', 'amount_received' => 1000, 'override_reason' => 'Stock count is wrong',
+    ])->assertCreated();
+
+    $links = collect($this->getJson('/api/v1/dashboard')->assertOk()->json('attention'))->pluck('link', 'tag');
+
+    expect($links['Damaged'])->toBe('/stock/damaged')
+        ->and($links['Count'])->toBe('/stock/onhand?sort=qty_on_hand');
+});
+
 it('takes returns and voids out of net sales', function () {
     $this->postJson("/api/v1/sales/{$this->first->id}/returns", [
         'reason' => 'Over-ordered', 'refund_method' => 'cash', 'lines' => [['sale_line_id' => $this->first->lines()->value('id'), 'qty_good' => 2]],
