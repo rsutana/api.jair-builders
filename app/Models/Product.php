@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @property string $unit
@@ -16,6 +17,9 @@ class Product extends Model
 {
     /** @use HasFactory<ProductFactory> */
     use HasFactory;
+
+    /** Value at average cost; negative on hand counts as nothing. */
+    public const STOCK_VALUE_SQL = '(CASE WHEN qty_on_hand > 0 THEN qty_on_hand ELSE 0 END) * COALESCE(average_cost, 0)';
 
     /**
      * @var list<string>
@@ -135,6 +139,19 @@ class Product extends Model
                 ->orWhere('barcode', $term)
                 ->orWhereHas('brand', fn (Builder $brand) => $brand->where('name', 'like', "%{$term}%"));
         });
+    }
+
+    /**
+     * Ties go by name, then id, so a product never moves between pages.
+     *
+     * @param  Builder<Product>  $query
+     * @param  'asc'|'desc'  $direction
+     */
+    public function scopeSorted(Builder $query, string $column, string $direction = 'asc'): void
+    {
+        $query->orderBy($column === 'stock_value' ? DB::raw(self::STOCK_VALUE_SQL) : $column, $direction)
+            ->when($column !== 'name', fn (Builder $inner) => $inner->orderBy('name'))
+            ->orderBy('id');
     }
 
     /**

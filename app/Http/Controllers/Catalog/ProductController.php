@@ -25,6 +25,7 @@ class ProductController extends Controller
             ->search($request->validated('search'))
             ->when($request->validated('category_id'), fn (Builder $query, int|string $id) => $query->where('category_id', $id))
             ->when($request->validated('brand_id'), fn (Builder $query, int|string $id) => $query->where('brand_id', $id))
+            ->when($request->validated('supplier_id'), fn (Builder $query, int|string $id) => $query->where('preferred_supplier_id', $id))
             ->when($request->has('is_active') || ! $request->user()->can('manage-products'), fn (Builder $query) => $query->where('is_active', $request->has('is_active') ? $request->boolean('is_active') : true));
 
         $filtered = (clone $base)->tap(fn (Builder $query) => match ($request->validated('filter')) {
@@ -37,7 +38,7 @@ class ProductController extends Controller
 
         $products = $filtered
             ->with(['category', 'brand', 'preferredSupplier'])
-            ->orderBy($request->validated('sort') ?? 'name')
+            ->sorted($request->validated('sort') ?? 'name', $request->validated('direction') ?? 'asc')
             ->paginate((int) ($request->validated('per_page') ?? 50))
             ->withQueryString();
 
@@ -50,7 +51,7 @@ class ProductController extends Controller
                 'damaged' => (clone $base)->where('qty_damaged', '>', 0)->count(),
             ],
             'stock_value' => $request->user()->can('view-cost')
-                ? round((float) Product::query()->where('is_active', true)->selectRaw('COALESCE(SUM(CASE WHEN qty_on_hand > 0 THEN qty_on_hand ELSE 0 END * COALESCE(average_cost, 0)), 0) as value')->value('value'), 2)
+                ? round((float) Product::query()->where('is_active', true)->selectRaw('COALESCE(SUM('.Product::STOCK_VALUE_SQL.'), 0) as value')->value('value'), 2)
                 : null,
         ]]);
     }

@@ -5,6 +5,7 @@ use App\Models\Category;
 use App\Models\PriceChange;
 use App\Models\Product;
 use App\Models\StockMovement;
+use App\Models\Supplier;
 
 beforeEach(function () {
     $this->category = Category::factory()->create(['name' => 'Cement & masonry', 'slug' => 'cement']);
@@ -201,4 +202,53 @@ it('finds products by brand name and filters them by brand', function () {
             ->assertJsonPath('data.0.brand.name', 'Tibay')
             ->assertJsonPath('meta.counts.all', 1);
     }
+});
+
+it('sorts the whole list by a column in both directions, ties by name', function (string $sort, array $ascending, array $descending) {
+    actingAsOwner();
+    Product::factory()->for($this->category)->priced(300, 200)->withStock(5)->create(['name' => 'Cement', 'reorder_level' => 30, 'qty_damaged' => 1]);
+    Product::factory()->for($this->category)->priced(20, 10)->withStock(40)->create(['name' => 'Bolt', 'reorder_level' => 20, 'qty_damaged' => 0]);
+    Product::factory()->for($this->category)->priced(900, 800)->withStock(-3)->create(['name' => 'Drill', 'reorder_level' => 10, 'qty_damaged' => 2]);
+    Product::factory()->for($this->category)->priced(50)->withStock(40)->create(['name' => 'Anchor', 'reorder_level' => 20, 'qty_damaged' => 0]);
+
+    $names = fn (string $direction): array => $this->getJson("/api/v1/products?sort={$sort}&direction={$direction}")->assertOk()->json('data.*.name');
+
+    expect($names('asc'))->toBe($ascending)->and($names('desc'))->toBe($descending);
+})->with([
+    'name' => ['name', ['Anchor', 'Bolt', 'Cement', 'Drill'], ['Drill', 'Cement', 'Bolt', 'Anchor']],
+    'on hand' => ['qty_on_hand', ['Drill', 'Cement', 'Anchor', 'Bolt'], ['Anchor', 'Bolt', 'Cement', 'Drill']],
+    'reorder level' => ['reorder_level', ['Drill', 'Anchor', 'Bolt', 'Cement'], ['Cement', 'Anchor', 'Bolt', 'Drill']],
+    'damaged' => ['qty_damaged', ['Anchor', 'Bolt', 'Cement', 'Drill'], ['Drill', 'Cement', 'Anchor', 'Bolt']],
+    'value, negative stock and no cost as zero' => ['stock_value', ['Anchor', 'Drill', 'Bolt', 'Cement'], ['Cement', 'Bolt', 'Anchor', 'Drill']],
+]);
+
+it('refuses an unknown sort column or direction', function () {
+    actingAsOwner();
+
+    $this->getJson('/api/v1/products?sort=average_cost')->assertJsonValidationErrorFor('sort');
+    $this->getJson('/api/v1/products?sort=name&direction=up')->assertJsonValidationErrorFor('direction');
+});
+
+it('does not let a clerk sort by value, which would reveal costs', function () {
+    actingAsClerk();
+
+    $this->getJson('/api/v1/products?sort=stock_value')->assertUnprocessable()->assertJsonValidationErrorFor('sort');
+    $this->getJson('/api/v1/products?sort=qty_on_hand')->assertOk();
+});
+
+it('filters products and their counts by preferred supplier', function () {
+    actingAsOwner();
+    $supplier = Supplier::factory()->create();
+    Product::factory()->for($this->category)->withStock(2)->create(['name' => 'Cement', 'preferred_supplier_id' => $supplier->id]);
+    Product::factory()->for($this->category)->withStock(2)->create(['name' => 'Bolt', 'preferred_supplier_id' => Supplier::factory()->create()->id]);
+    Product::factory()->for($this->category)->withStock(2)->create(['name' => 'Drill']);
+
+    $this->getJson("/api/v1/products?supplier_id={$supplier->id}")
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.name', 'Cement')
+        ->assertJsonPath('meta.counts.all', 1)
+        ->assertJsonPath('meta.counts.low', 1);
+
+    $this->getJson('/api/v1/products?supplier_id=999')->assertJsonValidationErrorFor('supplier_id');
 });
