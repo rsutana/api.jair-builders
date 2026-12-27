@@ -26,6 +26,11 @@ class TimeClockService
 
     public const ON_BREAK = 'on_break';
 
+    /** States of the board of today, next to working and on break. */
+    public const DONE = 'done';
+
+    public const NOT_IN = 'not_in';
+
     /**
      * Longest entry a correction may make, to catch a wrong date.
      */
@@ -142,6 +147,38 @@ class TimeClockService
     }
 
     /**
+     * Where everyone is today: each person who can use the time clock, or did today, in one state.
+     * A shift that is still running counts as well when it started yesterday.
+     *
+     * @return Collection<int, array{user: User, state: string, since: string|null, first_in: string|null, last_out: string|null, hours: float}>
+     */
+    public function today(): Collection
+    {
+        $today = CarbonImmutable::today()->toDateString();
+        $shifts = TimeShift::query()
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $day) => $day->where('work_date', '>=', $today)->where('work_date', '<', CarbonImmutable::tomorrow()->toDateString()))
+                ->orWhere(fn (Builder $open) => $open->whereNull('ended_at')->where('started_at', '>', TimeShift::forgottenBefore())))
+            ->with('entries')
+            ->orderBy('started_at')
+            ->orderBy('id')
+            ->get()
+            ->groupBy('user_id');
+
+        return User::query()
+            ->where(fn (Builder $query) => $query
+                ->where('is_active', true)
+                ->whereNotNull('login_pin')
+                ->whereHas('roleRecord', fn (Builder $role) => $role->where('is_app_login', true)))
+            ->orWhereIn('id', $shifts->keys())
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get()
+            ->toBase()
+            ->map(fn (User $user): array => ['user' => $user, ...$this->dayOf($shifts->get($user->id) ?? new Collection)]);
+    }
+
+    /**
      * People the time records can be filtered by: everyone who may use the app and anyone with records.
      *
      * @return Collection<int, User>
@@ -199,6 +236,29 @@ class TimeClockService
 
             return $entry->refresh();
         });
+    }
+
+    /**
+     * @param  Collection<int, TimeShift>  $shifts  of one person, in order
+     * @return array{state: string, since: string|null, first_in: string|null, last_out: string|null, hours: float}
+     */
+    private function dayOf(Collection $shifts): array
+    {
+        $last = $shifts->last();
+        $isRunning = $last !== null && $last->ended_at === null && ! $last->isMissingTimeOut();
+        $entry = $isRunning ? $last->entries->whereNull('ended_at')->last() : null;
+
+        return [
+            'state' => match (true) {
+                $last === null => self::NOT_IN,
+                $isRunning => $this->state($entry),
+                default => self::DONE,
+            },
+            'since' => $entry?->started_at->toIso8601String(),
+            'first_in' => $shifts->first()?->started_at->toIso8601String(),
+            'last_out' => $last?->ended_at?->toIso8601String(),
+            'hours' => $this->workedHours($shifts->flatMap(fn (TimeShift $shift) => $shift->entries)),
+        ];
     }
 
     /**

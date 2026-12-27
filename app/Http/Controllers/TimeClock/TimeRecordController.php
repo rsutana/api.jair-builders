@@ -9,7 +9,10 @@ use App\Http\Resources\EmployeeResource;
 use App\Http\Resources\TimeEntryResource;
 use App\Models\TimeEntry;
 use App\Services\TimeClockService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Everyone's time records, for the back office.
@@ -34,6 +37,23 @@ class TimeRecordController extends Controller
             ...$this->clock->summary($request->period(), $request->employeeId()),
             'employees' => EmployeeResource::collection($this->clock->employees()),
         ]]);
+    }
+
+    /**
+     * Who is timed in, on break, done or not in yet today.
+     */
+    public function today(): JsonResponse
+    {
+        Gate::authorize('manage-time-records');
+
+        return response()->json([
+            'server_time' => now()->toIso8601String(),
+            'people' => $this->clock->today()->map(fn (array $day): array => [
+                ...(new EmployeeResource($day['user']))->resolve(),
+                'mobile' => $day['user']->mobile,
+                ...Arr::except($day, 'user'),
+            ]),
+        ]);
     }
 
     public function update(CorrectTimeEntryRequest $request, TimeEntry $entry): TimeEntryResource

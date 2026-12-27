@@ -55,6 +55,34 @@ it('filters by employee and by missing time out', function () {
     $this->getJson('/api/v1/time-records?is_missing=1')->assertJsonPath('data.*.employee.name', ['Ben Aquino'])->assertJsonPath('meta.missing_count', 1);
 });
 
+it('shows where everyone is today', function () {
+    $people = collect(['Ben Working', 'Cara Break', 'Dan Done', 'Eve Night', 'Fay Forgot'])->mapWithKeys(fn (string $name) => [strtok($name, ' ') => makeEmployee(['name' => $name])]);
+    makeEmployee(['name' => 'Gus Left', 'is_active' => false]);
+    makeEmployee(['name' => 'Hal No Login', 'login_pin' => null]);
+    clockDay($people['Fay'], [['2026-12-22 00:30:00', TimePunchType::TIME_IN]]);
+    clockDay($people['Eve'], [['2026-12-21 22:00:00', TimePunchType::TIME_IN]]);
+    clockDay($people['Ben'], [['2026-12-22 08:00:00', TimePunchType::TIME_IN], ['2026-12-22 10:00:00', TimePunchType::TIME_OUT], ['2026-12-22 11:00:00', TimePunchType::TIME_IN]]);
+    clockDay($people['Cara'], [['2026-12-22 08:00:00', TimePunchType::TIME_IN], ['2026-12-22 12:00:00', TimePunchType::BREAK_START]]);
+    clockDay($people['Dan'], [['2026-12-22 08:00:00', TimePunchType::TIME_IN], ['2026-12-22 12:30:00', TimePunchType::TIME_OUT]]);
+
+    $board = function (string $now): array {
+        $this->travelTo($now);
+
+        return $this->getJson('/api/v1/time-records/today')->assertOk()->json('people');
+    };
+
+    expect(array_column($board('2026-12-22 13:00:00'), 'state', 'name'))->toBe([
+        'Ben Working' => 'working', 'Cara Break' => 'on_break', 'Dan Done' => 'done', 'Eve Night' => 'working', 'Fay Forgot' => 'working', 'Rey Mendoza' => 'not_in',
+    ]);
+
+    // Over 16 hours after the time in: Eve's shift was yesterday's, Fay's today's.
+    $later = collect($board('2026-12-22 17:00:00'))->keyBy('name');
+    expect($later['Eve Night']['state'])->toBe('not_in')
+        ->and($later['Fay Forgot'])->toMatchArray(['state' => 'done', 'last_out' => null, 'hours' => 0])
+        ->and($later['Dan Done'])->toMatchArray(['last_out' => '2026-12-22T12:30:00+08:00', 'hours' => 4.5, 'mobile' => $people['Dan']->mobile])
+        ->and($later['Ben Working'])->toMatchArray(['first_in' => '2026-12-22T08:00:00+08:00', 'since' => '2026-12-22T11:00:00+08:00', 'last_out' => null, 'hours' => 2]);
+});
+
 it('closes a forgotten shift and logs who changed what', function () {
     clockDay($this->rey, [['2026-12-22 08:00:00', TimePunchType::TIME_IN]]);
     $this->travelTo('2026-12-23 09:00:00');
@@ -116,6 +144,7 @@ it('is for people who manage time records', function (Closure $actAs) {
     $actAs();
 
     $this->getJson('/api/v1/time-records')->assertForbidden();
+    $this->getJson('/api/v1/time-records/today')->assertForbidden();
     $this->patchJson("/api/v1/time-records/{$this->afternoon->id}", ['ended_at' => '2026-12-21T18:00', 'reason' => 'x'])->assertForbidden();
 })->with([
     'clerk' => fn () => actingAsClerk(),

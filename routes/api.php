@@ -102,6 +102,7 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (
     Route::get('time-clock/entries', [TimeClockController::class, 'entries'])->name('time-clock.entries');
     Route::post('time-clock/punches', [TimeClockController::class, 'punch'])->middleware('throttle:20,1')->name('time-clock.punch');
     Route::get('time-records', [TimeRecordController::class, 'index'])->name('time-records.index');
+    Route::get('time-records/today', [TimeRecordController::class, 'today'])->name('time-records.today');
     Route::patch('time-records/{entry}', [TimeRecordController::class, 'update'])->name('time-records.update');
 
     Route::get('users', [UserController::class, 'index'])->name('users.index');
