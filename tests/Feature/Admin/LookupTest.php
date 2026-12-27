@@ -3,6 +3,7 @@
 use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Lookups\DocumentType;
+use App\Models\OwnerAuthorization;
 use App\Models\Product;
 use App\Services\DocumentNumberService;
 use Database\Seeders\LookupSeeder;
@@ -153,4 +154,37 @@ it('orders lists of fixed entries too, but not roles, and only for the owner', f
 
     actingAsClerk();
     $this->putJson('/api/v1/lookups/sale-statuses/order', ['codes' => $codes])->assertForbidden();
+});
+
+it('offers override reasons with their look and lets the owner add, change and delete them', function () {
+    $this->getJson('/api/v1/lookups')
+        ->assertJsonPath('override-reasons.allows_create', true)
+        ->assertJsonPath('override-reasons.rows.1', [
+            'code' => 'price_match', 'name' => 'Price match', 'description' => 'Same price as another store',
+            'icon' => 'i-lucide-scale', 'tone' => 'success', 'sort_order' => 2, 'is_active' => true, 'is_system' => false,
+        ]);
+
+    $this->postJson('/api/v1/lookups/override-reasons', ['name' => 'Employee purchase', 'icon' => 'i-lucide-user', 'tone' => 'neutral'])
+        ->assertCreated()->assertJsonPath('code', 'employee_purchase');
+    $this->patchJson('/api/v1/lookups/override-reasons/employee_purchase', ['name' => 'Staff purchase', 'is_active' => false])
+        ->assertOk()->assertJsonPath('name', 'Staff purchase');
+    $this->deleteJson('/api/v1/lookups/override-reasons/employee_purchase')->assertNoContent();
+});
+
+it('keeps the logged reason of an approval when the reason is deleted', function () {
+    $this->actingAs(makeClerk())->postJson('/api/v1/authorizations', [
+        'pin' => '1234', 'action' => 'discount_over_limit', 'reason' => 'Price match',
+        'context' => ['product_id' => Product::factory()->create()->id, 'discount_pct' => 10],
+    ])->assertCreated();
+
+    $this->actingAs($this->owner)->deleteJson('/api/v1/lookups/override-reasons/price_match')->assertNoContent();
+
+    expect(OwnerAuthorization::query()->sole()->reason)->toBe('Price match');
+});
+
+it('shortens the code of a long name to what the column holds', function () {
+    $code = $this->postJson('/api/v1/lookups/override-reasons', ['name' => 'Regular customer asked for the same price as last time'])
+        ->assertCreated()->json('code');
+
+    expect($code)->toBe('regular_customer_asked_for_the_same_pric');
 });

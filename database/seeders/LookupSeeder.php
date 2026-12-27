@@ -43,6 +43,12 @@ class LookupSeeder extends Seeder
                 ['damaged', 'Damaged'], ['expired', 'Expired'], ['theft_or_loss', 'Theft or loss'],
                 ['count_correction', 'Count correction'], ['found_stock', 'Found stock'], ['opening_balance', 'Opening balance'],
             ]),
+            'override_reasons' => self::rows([
+                ['bulk_or_regular_buyer', 'Bulk or regular buyer', ['icon' => 'i-lucide-users', 'tone' => 'secondary', 'description' => 'Big order, or buys here often']],
+                ['price_match', 'Price match', ['icon' => 'i-lucide-scale', 'tone' => 'success', 'description' => 'Same price as another store']],
+                ['damaged_packaging', 'Damaged packaging', ['icon' => 'i-lucide-package-open', 'tone' => 'warning', 'description' => 'The item itself is fine']],
+                ['stock_count_is_wrong', 'Stock count is wrong', ['icon' => 'i-lucide-clipboard-x', 'tone' => 'error', 'description' => 'The item is here, the count is off']],
+            ], system: false),
             'adjustment_modes' => self::rows([['count', 'Counted quantity'], ['delta', 'Adjust by ±']]),
             'authorization_actions' => self::rows([
                 ['discount_over_limit', 'Discount above clerk limit', ['description' => 'Line or whole-sale discount']],
@@ -192,10 +198,11 @@ class LookupSeeder extends Seeder
 
     public function run(): void
     {
-        $now = now();
-
-        foreach (self::data() as $table => $rows) {
-            DB::table($table)->insertOrIgnore(array_map(fn (array $row): array => [...$row, 'created_at' => $now, 'updated_at' => $now], $rows));
+        foreach (array_keys(self::data()) as $table) {
+            // The first migration runs this before the tables of later migrations exist; those seed themselves.
+            if (Schema::hasTable($table)) {
+                self::seedTable($table);
+            }
         }
 
         foreach (self::rolePermissions() as $role => $permissions) {
@@ -206,6 +213,17 @@ class LookupSeeder extends Seeder
             self::applyPresentation();
         }
 
+        app(LookupRegistry::class)->forget();
+    }
+
+    /**
+     * Add the missing default rows of one lookup table.
+     */
+    public static function seedTable(string $table): void
+    {
+        $now = now();
+
+        DB::table($table)->insertOrIgnore(array_map(fn (array $row): array => [...$row, 'created_at' => $now, 'updated_at' => $now], self::data()[$table]));
         app(LookupRegistry::class)->forget();
     }
 

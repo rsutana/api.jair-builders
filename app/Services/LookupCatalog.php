@@ -10,6 +10,7 @@ use App\Models\Lookups\CustomerType;
 use App\Models\Lookups\DocumentType;
 use App\Models\Lookups\Lookup;
 use App\Models\Lookups\NegativeStockPolicy;
+use App\Models\Lookups\OverrideReason;
 use App\Models\Lookups\PaymentMethod;
 use App\Models\Lookups\Permission;
 use App\Models\Lookups\PurchaseOrderStatus;
@@ -38,6 +39,7 @@ class LookupCatalog
         'payment-methods' => PaymentMethod::class,
         'refund-methods' => RefundMethod::class,
         'adjustment-reasons' => AdjustmentReason::class,
+        'override-reasons' => OverrideReason::class,
         'adjustment-modes' => AdjustmentMode::class,
         'authorization-actions' => AuthorizationAction::class,
         'customer-types' => CustomerType::class,
@@ -52,7 +54,8 @@ class LookupCatalog
     ];
 
     /**
-     * Where each creatable list is referenced: table => column.
+     * Where each creatable list is referenced: table => column. Override reasons are missing on purpose:
+     * approvals keep their wording.
      *
      * @var array<string, array<string, string>>
      */
@@ -90,7 +93,8 @@ class LookupCatalog
             throw new BusinessRuleException('This list is fixed; rename its entries instead.');
         }
 
-        $code = Str::slug((string) ($data['code'] ?? $data['name']), '_');
+        // The column holds 40 characters; names may be longer.
+        $code = rtrim(Str::substr(Str::slug((string) ($data['code'] ?? $data['name']), '_'), 0, 40), '_');
 
         if ($class::query()->whereKey($code)->exists()) {
             throw new BusinessRuleException("“{$code}” already exists.", ['code' => ['Already used.']]);
