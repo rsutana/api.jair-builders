@@ -20,6 +20,7 @@ use App\Models\Lookups\StockBucket;
 use App\Models\Lookups\StockMovementType;
 use App\Models\Lookups\Unit;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -132,6 +133,43 @@ class LookupCatalog
 
             return $row;
         });
+    }
+
+    /**
+     * Number the list 1, 2, 3 … in the given order. It must name every row: a list that changed
+     * in the meantime is refused instead of being half sorted.
+     *
+     * @param  list<string>  $codes
+     * @return Collection<string, covariant Lookup>
+     */
+    public function reorder(User $actor, string $list, array $codes, AuditService $audit): Collection
+    {
+        $class = $this->classFor($list);
+
+        if (in_array($list, self::MANAGED_ELSEWHERE, true)) {
+            throw new BusinessRuleException('This list has its own screen.');
+        }
+
+        $rows = $class::cached();
+        $old = $rows->pluck('code')->all();
+
+        if (count($codes) !== count($old) || array_diff($old, $codes) !== []) {
+            throw new BusinessRuleException('This list changed in the meantime. Check it and move the entry again.');
+        }
+
+        if ($codes === $old) {
+            return $rows;
+        }
+
+        DB::transaction(function () use ($actor, $list, $codes, $old, $rows, $audit): void {
+            foreach ($codes as $index => $code) {
+                $rows->get($code)?->update(['sort_order' => $index + 1]);
+            }
+
+            $audit->record($actor, "lookup.{$list}.reordered", null, ['order' => $old], ['order' => $codes]);
+        });
+
+        return $class::cached();
     }
 
     public function delete(User $actor, string $list, Lookup $row, AuditService $audit): void

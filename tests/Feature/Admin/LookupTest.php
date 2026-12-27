@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Lookups\DocumentType;
 use App\Models\Product;
@@ -115,4 +116,41 @@ it('keeps owner edits when the lookup seeder runs again', function () {
     (new LookupSeeder)->run();
 
     $this->getJson('/api/v1/lookups')->assertJsonFragment(['code' => 'business', 'description' => 'Contractors']);
+});
+
+it('saves a new order for a whole list and puts a later addition last', function () {
+    $before = array_column($this->getJson('/api/v1/lookups')->json('units.rows'), 'code');
+    $after = [array_pop($before), ...$before];
+
+    $this->putJson('/api/v1/lookups/units/order', ['codes' => $after])
+        ->assertOk()
+        ->assertJsonPath('0.code', $after[0])
+        ->assertJsonPath('0.sort_order', 1);
+    $this->postJson('/api/v1/lookups/units', ['name' => 'Pail'])->assertCreated();
+
+    expect(array_column($this->getJson('/api/v1/lookups')->json('units.rows'), 'code'))->toBe([...$after, 'pail'])
+        ->and(AuditLog::query()->where('action', 'lookup.units.reordered')->sole()->new_values)->toBe(['order' => $after]);
+});
+
+it('refuses an order that misses, repeats or invents entries', function (Closure $change) {
+    $codes = array_column($this->getJson('/api/v1/lookups')->json('customer-types.rows'), 'code');
+
+    $this->putJson('/api/v1/lookups/customer-types/order', ['codes' => $change($codes)])->assertUnprocessable();
+
+    expect(array_column($this->getJson('/api/v1/lookups')->json('customer-types.rows'), 'code'))->toBe($codes);
+})->with([
+    'missing' => [fn (array $codes): array => array_slice(array_reverse($codes), 1)],
+    'repeated' => [fn (array $codes): array => [...array_slice(array_reverse($codes), 1), $codes[1]]],
+    'unknown' => [fn (array $codes): array => ['nope', ...array_slice($codes, 1)]],
+    'empty' => [fn (array $codes): array => []],
+]);
+
+it('orders lists of fixed entries too, but not roles, and only for the owner', function () {
+    $codes = array_reverse(array_column($this->getJson('/api/v1/lookups')->json('sale-statuses.rows'), 'code'));
+
+    $this->putJson('/api/v1/lookups/sale-statuses/order', ['codes' => $codes])->assertOk()->assertJsonPath('0.code', $codes[0]);
+    $this->putJson('/api/v1/lookups/roles/order', ['codes' => ['clerk', 'owner']])->assertUnprocessable();
+
+    actingAsClerk();
+    $this->putJson('/api/v1/lookups/sale-statuses/order', ['codes' => $codes])->assertForbidden();
 });

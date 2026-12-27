@@ -108,6 +108,7 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (
 
     Route::get('lookups', [LookupController::class, 'index'])->name('lookups.index');
     Route::post('lookups/{list}', [LookupController::class, 'store'])->name('lookups.store');
+    Route::put('lookups/{list}/order', [LookupController::class, 'reorder'])->name('lookups.reorder');
     Route::patch('lookups/{list}/{code}', [LookupController::class, 'update'])->name('lookups.update');
     Route::delete('lookups/{list}/{code}', [LookupController::class, 'destroy'])->name('lookups.destroy');
 
