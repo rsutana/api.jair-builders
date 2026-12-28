@@ -14,7 +14,7 @@ function clockDay(User $employee, array $taps): void
 {
     foreach ($taps as [$time, $type]) {
         test()->travelTo($time);
-        app(TimeClockService::class)->punch($employee, $type, [
+        app(TimeClockService::class)->punch($employee, mainStore(...), $type, [
             'ip_address' => '203.0.113.9', 'latitude' => 14.5995, 'longitude' => 120.9842, 'location_accuracy_m' => 18,
             'device_id' => 'abc', 'device_model' => 'SM-A546E', 'platform' => 'Android', 'user_agent' => null, 'device_time' => null,
         ]);

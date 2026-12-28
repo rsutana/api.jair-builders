@@ -34,7 +34,7 @@ it('lists recent sales and payments, newest first, with their number and how the
 
     $this->getJson("/api/v1/customers/{$this->green->id}")
         ->assertOk()
-        ->assertJsonPath('activity.0.number', 'PAY-'.now()->year.'-00001')
+        ->assertJsonPath('activity.0.number', 'PAY-MAIN-'.now()->year.'-00001')
         ->assertJsonPath('activity.0.label', 'Payment · Check BDO 0012')
         ->assertJsonPath('activity.0.amount', -8000)
         ->assertJsonPath('activity.0.is_voided', false)
@@ -67,7 +67,7 @@ it('previews and posts a payment applied oldest invoice first', function () {
 
     $this->postJson("/api/v1/customers/{$this->green->id}/payments", ['amount' => 8000, 'method' => 'check', 'reference' => 'BDO 0012'])
         ->assertCreated()
-        ->assertJsonPath('number', 'PAY-'.now()->year.'-00001')
+        ->assertJsonPath('number', 'PAY-MAIN-'.now()->year.'-00001')
         ->assertJsonPath('customer.balance', 26124)
         ->assertJsonPath('customer.overdue', 0)
         ->assertJsonCount(2, 'data.allocations');

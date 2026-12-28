@@ -10,6 +10,8 @@ use App\Models\Customer;
 use App\Models\Lookups\AuthorizationAction;
 use App\Models\Lookups\NegativeStockPolicy;
 use App\Models\Product;
+use App\Models\ProductStock;
+use App\Models\Store;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -22,17 +24,15 @@ class PricingService
 
     public function unitPrice(Product $product, float $qty): float
     {
-        if ($product->wholesale_price !== null && $product->wholesale_min_qty !== null && $qty >= (float) $product->wholesale_min_qty) {
-            return (float) $product->wholesale_price;
-        }
-
-        return (float) $product->price;
+        return $product->prices()->forQty($qty);
     }
 
     /**
+     * Prices and available quantities are those of the store that sells.
+     *
      * @param  list<array{product_id: int, qty: float|int|string, discount_pct?: float|int|string|null}>  $lines
      */
-    public function quote(User $cashier, Customer $customer, array $lines, bool $lockProducts = false): SaleQuote
+    public function quote(User $cashier, Store $store, Customer $customer, array $lines, bool $lockProducts = false): SaleQuote
     {
         $settings = $this->settings->current();
         $ids = array_map(fn (array $line): int => (int) $line['product_id'], $lines);
@@ -40,9 +40,18 @@ class PricingService
         /** @var Collection<int, Product> $products */
         $products = Product::query()
             ->whereIn('id', $ids)
+            ->orderBy('id')
             ->when($lockProducts, fn ($query) => $query->lockForUpdate())
             ->get()
             ->keyBy('id');
+        $stocks = ProductStock::query()
+            ->inStores([$store->id])
+            ->whereIn('product_id', $ids)
+            ->orderBy('id')
+            ->when($lockProducts, fn ($query) => $query->lockForUpdate())
+            ->get()
+            ->groupBy('product_id');
+        $products->each(fn (Product $product) => $product->useStock($stocks->get($product->id) ?? new Collection));
 
         $quoteLines = [];
         $required = [];
@@ -68,13 +77,14 @@ class PricingService
                 throw new BusinessRuleException("{$product->name} is sold in whole {$product->unit}s.", ["lines.{$index}.qty" => ['Whole numbers only.']]);
             }
 
-            $unitPrice = $this->unitPrice($product, $qty);
+            $prices = $product->prices();
+            $unitPrice = $prices->forQty($qty);
             $gross = round($unitPrice * $qty, 2);
             $discountAmount = round($gross * $discountPct / 100, 2);
             $lineTotal = round($gross - $discountAmount, 2);
             $effective = $qty > 0 ? $lineTotal / $qty : 0;
             $isOverStock = $qty > $product->availableQty() + 0.0005;
-            $isBelowMin = $discountPct > 0 && $effective + 0.0001 < (float) $product->min_price;
+            $isBelowMin = $discountPct > 0 && $effective + 0.0001 < $prices->minPrice;
 
             if ($discountPct > $clerkLimit && AuthorizationAction::requiresPin(AuthorizationAction::DISCOUNT_OVER_LIMIT)) {
                 $required[] = new RequiredAuthorization(
@@ -89,10 +99,10 @@ class PricingService
             if ($isBelowMin && AuthorizationAction::requiresPin(AuthorizationAction::BELOW_MIN_PRICE)) {
                 $required[] = new RequiredAuthorization(
                     AuthorizationAction::BELOW_MIN_PRICE,
-                    "{$product->name} at ₱".number_format($effective, 2).' is below the minimum price of ₱'.number_format((float) $product->min_price, 2).'.',
+                    "{$product->name} at ₱".number_format($effective, 2).' is below the minimum price of ₱'.number_format($prices->minPrice, 2).'.',
                     productId: $product->id,
                     thresholds: ['discount_pct' => $discountPct],
-                    amount: round(((float) $product->min_price - $effective) * $qty, 2),
+                    amount: round(($prices->minPrice - $effective) * $qty, 2),
                 );
             }
 
@@ -111,7 +121,7 @@ class PricingService
                 }
             }
 
-            $quoteLines[] = new QuoteLine($product, $qty, (float) $product->price, $unitPrice, $gross, $discountPct, $discountAmount, $lineTotal, $unitPrice < (float) $product->price, $isOverStock, $isBelowMin);
+            $quoteLines[] = new QuoteLine($product, $qty, $prices->price, $unitPrice, $gross, $discountPct, $discountAmount, $lineTotal, $unitPrice < $prices->price, $isOverStock, $isBelowMin);
         }
 
         $subtotal = round(array_sum(array_map(fn (QuoteLine $line): float => $line->gross, $quoteLines)), 2);

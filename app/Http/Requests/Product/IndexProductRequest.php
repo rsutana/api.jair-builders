@@ -8,11 +8,11 @@ use Illuminate\Validation\Rule;
 class IndexProductRequest extends FormRequest
 {
     /**
-     * Clerks read the catalog for the POS; everything cost-related is stripped by the resource.
+     * Clerks read the catalog for the POS and transfers; everything cost-related is stripped by the resource.
      */
     public function authorize(): bool
     {
-        return $this->user()->can('manage-products') || $this->user()->can('use-pos');
+        return $this->user()->can('manage-products') || $this->user()->can('use-pos') || $this->user()->can('transfer-stock');
     }
 
     /**

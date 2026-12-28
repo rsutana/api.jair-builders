@@ -7,6 +7,7 @@ use App\Exceptions\BusinessRuleException;
 use App\Models\Lookups\DocumentType;
 use App\Models\Lookups\Role;
 use App\Models\OwnerAuthorization;
+use App\Models\Store;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
@@ -23,11 +24,11 @@ class OwnerAuthorizationService
     public function __construct(private DocumentNumberService $numbers) {}
 
     /**
-     * An Owner enters their PIN on the clerk's screen to approve one action.
+     * An Owner enters their PIN on the clerk's screen to approve one action, valid in that store only.
      *
      * @param  array<string, mixed>  $context
      */
-    public function authorizeWithPin(User $requester, string $pin, string $action, string $reason, array $context = [], ?float $amount = null): OwnerAuthorization
+    public function authorizeWithPin(User $requester, Store $store, string $pin, string $action, string $reason, array $context = [], ?float $amount = null): OwnerAuthorization
     {
         $key = $this->limiterKey($requester);
 
@@ -42,7 +43,7 @@ class OwnerAuthorizationService
             ->where('is_active', true)
             ->whereNotNull('pin')
             ->get()
-            ->first(fn (User $candidate): bool => Hash::check($pin, (string) $candidate->pin));
+            ->first(fn (User $candidate): bool => Hash::check($pin, (string) $candidate->pin) && $candidate->canAccessStore($store->id));
 
         if ($owner === null) {
             RateLimiter::hit($key, self::LOCK_SECONDS);
@@ -61,7 +62,7 @@ class OwnerAuthorizationService
 
         RateLimiter::clear($key);
 
-        return $this->create($requester, $owner, $action, $reason, $context, $amount);
+        return $this->create($requester, $store, $owner, $action, $reason, $context, $amount);
     }
 
     /**
@@ -71,7 +72,7 @@ class OwnerAuthorizationService
      * @param  list<RequiredAuthorization>  $required
      * @param  list<int>  $authorizationIds
      */
-    public function consume(User $requester, array $required, array $authorizationIds, Model $usedFor, ?string $ownerReason = null): void
+    public function consume(User $requester, Store $store, array $required, array $authorizationIds, Model $usedFor, ?string $ownerReason = null): void
     {
         if ($required === []) {
             return;
@@ -79,7 +80,7 @@ class OwnerAuthorizationService
 
         if ($requester->canAuthorizeOverrides()) {
             foreach ($required as $need) {
-                $this->create($requester, $requester, $need->action, $ownerReason ?: 'Owner override', $need->context(), $need->amount)
+                $this->create($requester, $store, $requester, $need->action, $ownerReason ?: 'Owner override', $need->context(), $need->amount)
                     ->forceFill(['used_at' => now()])
                     ->usedFor()->associate($usedFor)
                     ->save();
@@ -90,6 +91,7 @@ class OwnerAuthorizationService
 
         $available = OwnerAuthorization::query()
             ->whereIn('id', $authorizationIds)
+            ->inStores([$store->id])
             ->where('requested_by', $requester->id)
             ->whereNull('used_at')
             ->where('expires_at', '>', now())
@@ -146,10 +148,11 @@ class OwnerAuthorizationService
     /**
      * @param  array<string, mixed>  $context
      */
-    private function create(User $requester, User $owner, string $action, string $reason, array $context, ?float $amount): OwnerAuthorization
+    private function create(User $requester, Store $store, User $owner, string $action, string $reason, array $context, ?float $amount): OwnerAuthorization
     {
         return OwnerAuthorization::query()->create([
-            'number' => $this->numbers->next(DocumentType::AUTHORIZATION),
+            'number' => $this->numbers->next(DocumentType::AUTHORIZATION, $store),
+            'store_id' => $store->id,
             'action' => $action,
             'reason' => $reason,
             'requested_by' => $requester->id,

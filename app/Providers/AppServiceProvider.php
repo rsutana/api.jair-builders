@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\Lookups\Permission;
 use App\Models\User;
+use App\Services\CurrentStore;
 use App\Services\LookupRegistry;
 use App\Services\SettingsService;
 use Carbon\CarbonImmutable;
@@ -20,6 +21,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->scoped(CurrentStore::class);
         $this->app->scoped(SettingsService::class);
         $this->app->scoped(LookupRegistry::class);
     }

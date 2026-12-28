@@ -5,18 +5,22 @@ namespace App\Services;
 use App\Exceptions\BusinessRuleException;
 use App\Models\Lookups\StockBucket;
 use App\Models\Product;
+use App\Models\ProductStock;
 use App\Models\StockMovement;
+use App\Models\Store;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The only place product quantities change. Every change writes one ledger row.
+ * The only place stock quantities change. Every change is in one store and writes one ledger row.
+ * Whoever locks products and their stock rows locks the products first.
  */
 class StockService
 {
     public function move(
         Product $product,
+        Store $store,
         string $type,
         string $bucket,
         float $qtyChange,
@@ -27,29 +31,33 @@ class StockService
         ?float $unitCost = null,
         bool $allowNegative = false,
     ): StockMovement {
-        return DB::transaction(function () use ($product, $type, $bucket, $qtyChange, $user, $reference, $referenceNumber, $note, $unitCost, $allowNegative): StockMovement {
-            $locked = Product::query()->lockForUpdate()->findOrFail($product->id);
+        return DB::transaction(function () use ($product, $store, $type, $bucket, $qtyChange, $user, $reference, $referenceNumber, $note, $unitCost, $allowNegative): StockMovement {
+            if (! $store->is_active) {
+                throw new BusinessRuleException("{$store->name} is closed. Reopen it to change its stock.");
+            }
+
+            $stock = $this->lock($product, $store);
             $column = StockBucket::quantityColumn($bucket);
             $isSellable = $column === 'qty_on_hand';
-            $after = round((float) $locked->{$column} + $qtyChange, 3);
+            $after = round((float) $stock->{$column} + $qtyChange, 3);
 
             if ($after < 0 && (! $isSellable || ! $allowNegative)) {
                 throw new BusinessRuleException(
-                    "{$locked->name} would go below zero ({$this->qty($after)} {$locked->unit}).",
+                    "{$product->name} would go below zero ({$this->qty($after)} {$product->unit}).",
                     ['qty' => ['Stock can’t go below 0.']],
                 );
             }
 
-            $locked->forceFill([$column => $after])->save();
-            $product->setRawAttributes($locked->getAttributes(), true);
+            $stock->update([$column => $after, 'is_stocked' => true]);
 
             return StockMovement::query()->create([
-                'product_id' => $locked->id,
+                'product_id' => $product->id,
+                'store_id' => $store->id,
                 'type' => $type,
                 'bucket' => $bucket,
                 'qty_change' => $qtyChange,
                 'balance_after' => $after,
-                'unit_cost' => $unitCost ?? ($locked->average_cost !== null ? (float) $locked->average_cost : null),
+                'unit_cost' => $unitCost ?? ($product->average_cost !== null ? (float) $product->average_cost : null),
                 'reference_type' => $reference?->getMorphClass(),
                 'reference_id' => $reference?->getKey(),
                 'reference_number' => $referenceNumber,
@@ -59,17 +67,28 @@ class StockService
         });
     }
 
-    public function reserve(Product $product, float $qty): void
+    public function reserve(Product $product, Store $store, float $qty): void
     {
-        Product::query()->whereKey($product->id)->increment('qty_reserved', $qty);
+        DB::transaction(function () use ($product, $store, $qty): void {
+            $stock = $this->lock($product, $store);
+            $stock->update(['qty_reserved' => round((float) $stock->qty_reserved + $qty, 3)]);
+        });
     }
 
-    public function release(Product $product, float $qty): void
+    public function release(Product $product, Store $store, float $qty): void
     {
-        DB::transaction(function () use ($product, $qty): void {
-            $locked = Product::query()->lockForUpdate()->findOrFail($product->id);
-            $locked->forceFill(['qty_reserved' => max(0, round((float) $locked->qty_reserved - $qty, 3))])->save();
+        DB::transaction(function () use ($product, $store, $qty): void {
+            $stock = $this->lock($product, $store);
+            $stock->update(['qty_reserved' => max(0, round((float) $stock->qty_reserved - $qty, 3))]);
         });
+    }
+
+    /**
+     * Inside a transaction only.
+     */
+    public function lock(Product $product, Store $store): ProductStock
+    {
+        return ProductStock::query()->where('product_id', $product->id)->where('store_id', $store->id)->lockForUpdate()->firstOrFail();
     }
 
     private function qty(float $qty): string

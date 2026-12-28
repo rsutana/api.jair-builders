@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\Lookups\PaymentMethod;
 use App\Models\Lookups\SaleStatus;
 use App\Models\Sale;
+use App\Models\Store;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -24,6 +25,7 @@ class SaleFactory extends Factory
         $total = fake()->randomFloat(2, 100, 5000);
 
         return [
+            'store_id' => fn (): int => (int) Store::query()->min('id'),
             'number' => 'INV-'.now()->year.'-'.fake()->unique()->numerify('9####'),
             'customer_id' => Customer::factory(),
             'cashier_id' => User::factory(),

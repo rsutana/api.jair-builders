@@ -60,7 +60,7 @@ it('saves settings with an audit entry of what changed', function () {
 });
 
 it('shows the next document numbers', function () {
-    $this->getJson('/api/v1/settings/numbering')->assertOk()->assertJsonPath('0.next', 'INV-'.now()->year.'-00001');
+    $this->getJson('/api/v1/settings/numbering')->assertOk()->assertJsonPath('0.next', 'INV-MAIN-'.now()->year.'-00001');
 });
 
 it('queues a data export and builds a zip without secrets', function () {

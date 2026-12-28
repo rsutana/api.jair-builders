@@ -44,7 +44,7 @@ final readonly class QuoteLine
             'discount_amount' => $this->discountAmount,
             'line_total' => $this->lineTotal,
             'is_wholesale' => $this->isWholesale,
-            'wholesale_min_qty' => $this->product->wholesale_min_qty !== null ? (float) $this->product->wholesale_min_qty : null,
+            'wholesale_min_qty' => $this->product->prices()->wholesaleMinQty,
             'is_over_stock' => $this->isOverStock,
             'is_below_min_price' => $this->isBelowMinPrice,
         ];

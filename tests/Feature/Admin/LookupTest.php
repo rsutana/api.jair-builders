@@ -87,7 +87,7 @@ it('turns off a PIN rule through its authorization action', function () {
 it('numbers documents with the edited prefix and padding', function () {
     $this->patchJson('/api/v1/lookups/document-types/INV', ['prefix' => 'SI', 'pad_length' => 6])->assertOk();
 
-    expect(app(DocumentNumberService::class)->next(DocumentType::INVOICE))->toBe('SI-'.now()->year.'-000001');
+    expect(app(DocumentNumberService::class)->next(DocumentType::INVOICE, mainStore()))->toBe('SI-MAIN-'.now()->year.'-000001');
 });
 
 it('keeps the list editor owner-only', function () {

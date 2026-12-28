@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToStore;
 use Carbon\CarbonImmutable;
 use Database\Factories\TimeShiftFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -20,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class TimeShift extends Model
 {
     /** @use HasFactory<TimeShiftFactory> */
-    use HasFactory;
+    use BelongsToStore, HasFactory;
 
     /**
      * An open shift older than this was forgotten: nobody timed out.

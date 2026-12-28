@@ -9,6 +9,8 @@ use Illuminate\Validation\Rule;
 
 class UpdateProductRequest extends FormRequest
 {
+    use StockRowRules;
+
     public function authorize(): bool
     {
         return $this->user()->can('manage-products');
@@ -35,10 +37,9 @@ class UpdateProductRequest extends FormRequest
             'min_price' => ['sometimes', 'required', 'numeric', 'gt:0'],
             'wholesale_price' => ['sometimes', 'nullable', 'numeric', 'gt:0', $this->has('price') ? 'lt:price' : 'lt:'.(float) $product->price],
             'wholesale_min_qty' => ['sometimes', 'nullable', 'required_with:wholesale_price', 'numeric', 'gt:1'],
-            'reorder_level' => ['sometimes', 'numeric', 'gte:0'],
-            'max_stock' => ['sometimes', 'numeric', 'gte:0'],
             'is_decimal_qty' => ['sometimes', 'boolean'],
             'is_active' => ['sometimes', 'boolean'],
+            ...$this->stockRowRules(),
         ];
     }
 
@@ -47,6 +48,14 @@ class UpdateProductRequest extends FormRequest
      */
     public function messages(): array
     {
-        return ['price.gt' => 'Enter a price greater than 0.'];
+        return ['price.gt' => 'Enter a price greater than 0.', ...$this->stockRowMessages()];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function productData(): array
+    {
+        return $this->validated();
     }
 }

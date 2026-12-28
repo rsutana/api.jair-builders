@@ -10,6 +10,7 @@ use App\Models\Lookups\Role;
 use App\Models\Lookups\StockBucket;
 use App\Models\Lookups\StockMovementType;
 use App\Models\Product;
+use App\Models\Store;
 use App\Models\StoreSetting;
 use App\Models\Supplier;
 use App\Models\User;
@@ -57,6 +58,8 @@ class DatabaseSeeder extends Seeder
             'name' => 'Rey Mendoza', 'password' => Str::random(64), 'login_pin' => '246813', 'role' => Role::EMPLOYEE,
             'emergency_contact_name' => 'Nena Mendoza', 'emergency_contact_mobile' => '0918 200 3344',
         ]);
+
+        Store::query()->orderBy('id')->firstOrFail()->users()->syncWithoutDetaching(User::query()->pluck('id'));
 
         return $owner;
     }
@@ -148,6 +151,7 @@ class DatabaseSeeder extends Seeder
         ];
 
         $brands = $this->seedBrands($categories);
+        $store = Store::query()->orderBy('id')->firstOrFail();
 
         foreach ($rows as [$sku, $name, $category, $unit, $price, $cost, $onHand, $damaged, $reorder, $max, $min, $supplier, $isDecimal, $wholesale]) {
             if (Product::query()->where('sku', $sku)->exists()) {
@@ -157,20 +161,21 @@ class DatabaseSeeder extends Seeder
             $product = Product::query()->create([
                 'sku' => $sku, 'name' => $name, 'category_id' => $categories[$category], 'brand_id' => $brands[$sku] ?? null, 'preferred_supplier_id' => $suppliers[$supplier],
                 'unit' => $unit, 'barcode' => $this->makerBarcode($sku, $isDecimal),
-                'price' => $price, 'min_price' => $min, 'average_cost' => $cost, 'reorder_level' => $reorder, 'max_stock' => $max,
+                'price' => $price, 'min_price' => $min, 'average_cost' => $cost,
                 'is_decimal_qty' => $isDecimal,
                 'wholesale_price' => $wholesale[0] ?? null,
                 'wholesale_min_qty' => $wholesale[1] ?? null,
             ]);
 
+            $product->stocks()->where('store_id', $store->id)->update(['reorder_level' => $reorder, 'max_stock' => $max]);
             $barcodes->assign($product);
 
             if ($onHand > 0) {
-                $stock->move($product, StockMovementType::ADJUSTMENT, StockBucket::SELLABLE, $onHand, $owner, note: 'Opening balance');
+                $stock->move($product, $store, StockMovementType::ADJUSTMENT, StockBucket::SELLABLE, $onHand, $owner, note: 'Opening balance');
             }
 
             if ($damaged > 0) {
-                $stock->move($product, StockMovementType::ADJUSTMENT, StockBucket::DAMAGED, $damaged, $owner, note: 'Opening balance · damaged');
+                $stock->move($product, $store, StockMovementType::ADJUSTMENT, StockBucket::DAMAGED, $damaged, $owner, note: 'Opening balance · damaged');
             }
         }
     }

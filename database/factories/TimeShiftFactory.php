@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Store;
 use App\Models\TimeShift;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -20,6 +21,7 @@ class TimeShiftFactory extends Factory
         $start = CarbonImmutable::yesterday()->setTime(8, 0);
 
         return [
+            'store_id' => fn (): int => (int) Store::query()->min('id'),
             'user_id' => User::factory()->employee(),
             'work_date' => $start->toDateString(),
             'started_at' => $start,

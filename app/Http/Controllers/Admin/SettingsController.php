@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdateSettingsRequest;
 use App\Http\Resources\StoreSettingResource;
 use App\Models\Lookups\DocumentType;
+use App\Models\Store;
 use App\Services\AuditService;
+use App\Services\CurrentStore;
 use App\Services\DocumentNumberService;
 use App\Services\SettingsService;
 use Illuminate\Http\JsonResponse;
@@ -29,14 +31,20 @@ class SettingsController extends Controller
         return (new StoreSettingResource($this->settings->current()))->additional(['number' => $log?->number]);
     }
 
-    public function numbering(Request $request, DocumentNumberService $numbers): JsonResponse
+    /**
+     * The next number of each document, in the picked store or else the first one.
+     */
+    public function numbering(Request $request, DocumentNumberService $numbers, CurrentStore $current): JsonResponse
     {
         abort_unless($request->user()->can('manage-settings'), 403);
+
+        $store = $current->single() ?? Store::query()->where('is_active', true)->orderBy('id')->firstOrFail();
 
         return response()->json(DocumentType::cached()->map(fn (DocumentType $type): array => [
             'type' => $type->code,
             'label' => $type->name,
-            'next' => $numbers->peek($type->code),
+            'next' => $numbers->peek($type->code, $type->is_per_store ? $store : null),
+            'store' => $type->is_per_store ? $store->name : null,
         ])->values());
     }
 }

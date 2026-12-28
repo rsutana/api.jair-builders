@@ -13,6 +13,7 @@ use App\Models\Lookups\SaleStatus;
 use App\Models\Lookups\StockBucket;
 use App\Models\Lookups\StockMovementType;
 use App\Models\Sale;
+use App\Models\Store;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -31,15 +32,15 @@ class SaleService
      *
      * @param  array{customer_id: int, lines: list<array{product_id: int, qty: float|int|string, discount_pct?: float|int|string|null}>, payment_method: string, amount_received?: float|int|string|null, payment_reference?: string|null, authorization_ids?: list<int>, override_reason?: string|null}  $data
      */
-    public function complete(User $cashier, array $data, ?string $idempotencyKey = null): Sale
+    public function complete(User $cashier, Store $store, array $data, ?string $idempotencyKey = null): Sale
     {
         if ($idempotencyKey !== null && ($existing = Sale::query()->where('idempotency_key', $idempotencyKey)->first())) {
             return $existing;
         }
 
-        return DB::transaction(function () use ($cashier, $data, $idempotencyKey): Sale {
+        return DB::transaction(function () use ($cashier, $store, $data, $idempotencyKey): Sale {
             $customer = Customer::query()->findOrFail($data['customer_id']);
-            $quote = $this->pricing->quote($cashier, $customer, $data['lines'], lockProducts: true);
+            $quote = $this->pricing->quote($cashier, $store, $customer, $data['lines'], lockProducts: true);
 
             if ($quote->blocked !== []) {
                 throw new BusinessRuleException(implode(' ', $quote->blocked), ['lines' => $quote->blocked]);
@@ -50,7 +51,8 @@ class SaleService
             $costTotal = round(array_sum(array_map(fn (QuoteLine $line): float => $line->qty * (float) ($line->product->average_cost ?? 0), $quote->lines)), 2);
 
             $sale = Sale::query()->create([
-                'number' => $this->numbers->next(DocumentType::INVOICE),
+                'number' => $this->numbers->next(DocumentType::INVOICE, $store),
+                'store_id' => $store->id,
                 'customer_id' => $customer->id,
                 'cashier_id' => $cashier->id,
                 'status' => SaleStatus::COMPLETED,
@@ -79,13 +81,13 @@ class SaleService
                 ]);
 
                 $this->stock->move(
-                    $line->product, StockMovementType::SALE, StockBucket::SELLABLE, -$line->qty, $cashier,
+                    $line->product, $store, StockMovementType::SALE, StockBucket::SELLABLE, -$line->qty, $cashier,
                     $sale, $sale->number, $line->isOverStock ? 'Over stock · Owner authorized' : null,
                     allowNegative: $line->isOverStock,
                 );
             }
 
-            $this->authorizations->consume($cashier, $quote->required, $data['authorization_ids'] ?? [], $sale, $data['override_reason'] ?? null);
+            $this->authorizations->consume($cashier, $store, $quote->required, $data['authorization_ids'] ?? [], $sale, $data['override_reason'] ?? null);
 
             return $sale;
         });
@@ -189,14 +191,15 @@ class SaleService
     public function void(User $user, Sale $sale, string $reason, array $authorizationIds = []): Sale
     {
         return DB::transaction(function () use ($user, $sale, $reason, $authorizationIds): Sale {
-            $sale = Sale::query()->lockForUpdate()->with('lines.product')->findOrFail($sale->id);
+            $sale = Sale::query()->lockForUpdate()->with(['lines.product', 'store'])->findOrFail($sale->id);
+            $store = $sale->store;
             $required = $this->voidRequirements($user, $sale);
-            $this->authorizations->consume($user, $required, $authorizationIds, $sale, $reason);
+            $this->authorizations->consume($user, $store, $required, $authorizationIds, $sale, $reason);
 
-            $number = $this->numbers->next(DocumentType::VOID);
+            $number = $this->numbers->next(DocumentType::VOID, $store);
 
             foreach ($sale->lines as $line) {
-                $this->stock->move($line->product, StockMovementType::SALE_VOID, StockBucket::SELLABLE, (float) $line->qty, $user, $sale, $number, "Void of {$sale->number}");
+                $this->stock->move($line->product, $store, StockMovementType::SALE_VOID, StockBucket::SELLABLE, (float) $line->qty, $user, $sale, $number, "Void of {$sale->number}");
             }
 
             $sale->update([

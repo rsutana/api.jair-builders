@@ -5,7 +5,7 @@ use App\Models\StockMovement;
 
 beforeEach(function () {
     actingAsOwner();
-    $this->paint = Product::factory()->priced(620, 520)->withStock(18)->create(['qty_damaged' => 2]);
+    $this->paint = Product::factory()->priced(620, 520)->withStock(18, damaged: 2)->create();
 });
 
 it('restores damaged units to sellable stock with two ledger rows', function () {

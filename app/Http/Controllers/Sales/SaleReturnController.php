@@ -34,7 +34,7 @@ class SaleReturnController extends Controller
         }
 
         $return = $this->returns->create($request->user(), $sale, $request->returnData());
-        $sale->refresh()->load(['customer', 'cashier', 'lines.product', 'returns' => fn ($query) => $query->with(['user', 'lines.product', 'authorizations.authorizer'])->latest('id')])->loadCount('returns');
+        $sale->refresh()->load(['customer', 'cashier', 'store', 'lines.product', 'returns' => fn ($query) => $query->with(['user', 'lines.product', 'authorizations.authorizer'])->latest('id')])->loadCount('returns');
 
         return (new SaleReturnResource($return->load(['user', 'lines.product', 'authorizations.authorizer'])))
             ->additional(['number' => $return->number, 'sale' => new SaleResource($sale)])

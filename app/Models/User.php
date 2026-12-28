@@ -7,8 +7,10 @@ use Carbon\CarbonImmutable;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -84,6 +86,38 @@ class User extends Authenticatable implements CanResetPassword
     public function canAuthorizeOverrides(): bool
     {
         return $this->hasPermission('authorize-overrides');
+    }
+
+    /**
+     * The stores they work in. What they may open is `accessibleStoreIds()`.
+     *
+     * @return BelongsToMany<Store, $this>
+     */
+    public function stores(): BelongsToMany
+    {
+        return $this->belongsToMany(Store::class);
+    }
+
+    public function seesAllStores(): bool
+    {
+        return $this->hasPermission('view-all-stores');
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function accessibleStoreIds(): array
+    {
+        return array_values(Store::query()
+            ->unless($this->seesAllStores(), fn (Builder $query) => $query->whereRelation('users', 'users.id', $this->id))
+            ->orderBy('id')
+            ->pluck('id')
+            ->all());
+    }
+
+    public function canAccessStore(int $storeId): bool
+    {
+        return in_array($storeId, $this->accessibleStoreIds(), true);
     }
 
     /**

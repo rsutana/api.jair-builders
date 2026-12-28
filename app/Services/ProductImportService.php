@@ -6,6 +6,7 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Lookups\Unit;
 use App\Models\Product;
+use App\Models\Store;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
@@ -27,11 +28,11 @@ class ProductImportService
     }
 
     /**
-     * Import valid rows, skip SKUs that already exist and report row errors.
+     * Import valid rows with their opening stock and levels in one store, skip SKUs that already exist and report row errors.
      *
      * @return array{imported: int, skipped: list<string>, errors: list<array{row: int, sku: string|null, messages: list<string>}>}
      */
-    public function import(User $user, UploadedFile $file): array
+    public function import(User $user, Store $store, UploadedFile $file): array
     {
         $handle = fopen($file->getRealPath(), 'r');
         $header = $handle ? fgetcsv($handle, escape: '\\') : false;
@@ -106,7 +107,13 @@ class ProductImportService
                 continue;
             }
 
-            $this->products->create($user, $validator->validated() + ['is_decimal_qty' => $data['is_decimal_qty']]);
+            $stockColumns = array_flip(['opening_qty', 'reorder_level', 'max_stock']);
+            $valid = $validator->validated();
+            $this->products->create($user, [
+                ...array_diff_key($valid, $stockColumns),
+                'is_decimal_qty' => $data['is_decimal_qty'],
+                'stocks' => [['store_id' => $store->id, ...array_intersect_key($valid, $stockColumns)]],
+            ]);
             $seen[$sku] = true;
             $result['imported']++;
         }

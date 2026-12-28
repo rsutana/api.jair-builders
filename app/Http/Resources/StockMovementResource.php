@@ -26,6 +26,7 @@ class StockMovementResource extends JsonResource
             'balance_after' => (float) $this->balance_after,
             'reference_number' => $this->reference_number,
             'note' => $this->note,
+            'store' => $this->whenLoaded('store', fn (): array => ['id' => $this->store->id, 'code' => $this->store->code, 'name' => $this->store->name]),
             'product' => $this->whenLoaded('product', fn (): array => [
                 'id' => $this->product->id,
                 'sku' => $this->product->sku,

@@ -33,7 +33,7 @@ class SaleLineResource extends JsonResource
             'line_total' => (float) $this->line_total,
             'is_over_stock' => $this->is_over_stock,
             'is_below_min_price' => $this->is_below_min_price,
-            'qty_on_hand_after' => (float) $this->product->qty_on_hand,
+            'qty_on_hand_after' => $this->when($this->product->hasStockLoaded(), fn (): float => (float) $this->product->qty_on_hand),
         ];
     }
 }

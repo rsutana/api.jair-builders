@@ -14,13 +14,15 @@ use Illuminate\Support\Collection;
 class SalesFigures
 {
     /**
-     * @return Collection<int, array{sale_id: int, date: string, product_id: int, category_id: int, name: string, qty: float, net: float, cost: float}>
+     * @param  list<int>  $storeIds
+     * @return Collection<int, array{sale_id: int, store_id: int, date: string, product_id: int, category_id: int, name: string, qty: float, net: float, cost: float}>
      */
-    public function lines(CarbonImmutable $from, CarbonImmutable $to): Collection
+    public function lines(CarbonImmutable $from, CarbonImmutable $to, array $storeIds): Collection
     {
         return SaleLine::query()
             ->with(['sale', 'product'])
             ->whereHas('sale', fn ($query) => $query
+                ->whereIn('store_id', $storeIds)
                 ->where('status', SaleStatus::COMPLETED)
                 ->whereBetween('created_at', [$from->startOfDay(), $to->endOfDay()]))
             ->get()
@@ -33,6 +35,7 @@ class SalesFigures
 
                 return [
                     'sale_id' => $sale->id,
+                    'store_id' => $sale->store_id,
                     'date' => $sale->created_at?->toDateString() ?? '',
                     'product_id' => $line->product_id,
                     'category_id' => $line->product->category_id,
@@ -45,11 +48,12 @@ class SalesFigures
     }
 
     /**
+     * @param  list<int>  $storeIds
      * @return array{net: float, cost: float, profit: float, margin: float|null, count: int}
      */
-    public function totals(CarbonImmutable $from, CarbonImmutable $to): array
+    public function totals(CarbonImmutable $from, CarbonImmutable $to, array $storeIds): array
     {
-        $lines = $this->lines($from, $to);
+        $lines = $this->lines($from, $to, $storeIds);
         $net = round((float) $lines->sum('net'), 2);
         $cost = round((float) $lines->sum('cost'), 2);
 

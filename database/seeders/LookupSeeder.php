@@ -62,7 +62,7 @@ class LookupSeeder extends Seeder
             'document_types' => self::rows([
                 ['INV', 'Sales invoice'], ['RET', 'Return'], ['VOID', 'Void'], ['PO', 'Purchase order'], ['GR', 'Goods receipt'],
                 ['ADJ', 'Adjustment'], ['PAY', 'Payment'], ['AUTH', 'Owner authorization'], ['PRC', 'Price change'],
-                ['AUD', 'Settings change'], ['HLD', 'Held sale'],
+                ['AUD', 'Settings change'], ['HLD', 'Held sale'], ['TRF', 'Stock transfer'],
             ], ['pad_length' => 5], prefixFromCode: true),
             'negative_stock_policies' => self::rows([
                 ['override', 'Block, Owner can override', ['description' => 'Recommended. Override needs PIN and a reason.', 'allows_override' => true]],
@@ -79,6 +79,13 @@ class LookupSeeder extends Seeder
                 ['sale', 'Sale'], ['sale_void', 'Void'], ['return_good', 'Return'], ['return_damaged', 'Return · to Damaged'],
                 ['receipt', 'Receipt'], ['receipt_damaged', 'Receipt · to Damaged'], ['adjustment', 'Adjustment'],
                 ['damaged_restore', 'Damaged → sellable'], ['write_off', 'Write-off'],
+                ['transfer_out', 'Transfer out'], ['transfer_in', 'Transfer in'], ['transfer_in_damaged', 'Transfer in · to Damaged'],
+                ['transfer_cancelled', 'Transfer cancelled'],
+            ]),
+            'transfer_statuses' => self::rows([
+                ['in_transit', 'In transit', ['icon' => 'i-lucide-truck', 'tone' => 'warning', 'description' => 'Sent, not counted at the other store yet']],
+                ['received', 'Received', ['icon' => 'i-lucide-package-check', 'tone' => 'success']],
+                ['cancelled', 'Cancelled', ['icon' => 'i-lucide-undo-2', 'tone' => 'neutral', 'description' => 'Back in the store that sent it']],
             ]),
             'permissions' => self::rows(array_map(
                 fn (array $p): array => [$p[0], $p[1], ['group' => $p[2], 'description' => $p[3]]],
@@ -188,10 +195,12 @@ class LookupSeeder extends Seeder
             ['view-cost', 'See cost and margins', 'Back office', 'Average cost, margin, stock value, balances'],
             ['manage-products', 'Manage products and prices', 'Back office', ''],
             ['manage-stock', 'Adjust stock', 'Back office', 'Adjustments, damaged stock, ledger'],
+            ['transfer-stock', 'Transfer stock between stores', 'Back office', 'Send from and receive into the stores they work in'],
             ['manage-purchasing', 'Purchasing and receiving', 'Back office', ''],
             ['manage-customers', 'Customers and charge accounts', 'Back office', 'Credit limits, payments, statements'],
             ['view-reports', 'Dashboard and reports', 'Back office', ''],
             ['manage-time-records', 'Employee time records', 'Back office', 'See and correct when employees timed in and out'],
+            ['view-all-stores', 'See every store', 'Admin', 'Without it, only the stores ticked on their account'],
             ['manage-users', 'Users and roles', 'Admin', ''],
             ['manage-settings', 'Settings, lists and backups', 'Admin', ''],
             ['authorize-overrides', 'Approve overrides', 'Admin', 'Has a PIN; their own overrides are self-approved and logged'],

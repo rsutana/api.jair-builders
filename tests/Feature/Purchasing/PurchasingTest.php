@@ -9,8 +9,8 @@ use App\Services\ReceivingService;
 beforeEach(function () {
     $this->owner = actingAsOwner();
     $this->supplier = Supplier::factory()->create(['name' => 'Northline Building Supplies']);
-    $this->cement = Product::factory()->priced(285, 245)->withStock(120)->create(['name' => 'Portland Cement', 'reorder_level' => 50, 'max_stock' => 300, 'preferred_supplier_id' => $this->supplier->id]);
-    $this->paint = Product::factory()->priced(620, 520)->withStock(18)->create(['name' => 'Latex Paint', 'reorder_level' => 20, 'max_stock' => 60, 'preferred_supplier_id' => $this->supplier->id]);
+    $this->cement = Product::factory()->priced(285, 245)->withStock(120, reorder: 50, max: 300)->create(['name' => 'Portland Cement', 'preferred_supplier_id' => $this->supplier->id]);
+    $this->paint = Product::factory()->priced(620, 520)->withStock(18, reorder: 20, max: 60)->create(['name' => 'Latex Paint', 'preferred_supplier_id' => $this->supplier->id]);
     $this->screw = Product::factory()->priced(55, 41)->withStock(40)->create(['name' => 'Wood Screw']);
 });
 
@@ -37,9 +37,9 @@ function lineFor(PurchaseOrder $po, Product $product): int
 it('creates a numbered purchase order without touching stock', function () {
     $po = orderPo();
 
-    expect($po->number)->toBe('PO-'.now()->year.'-00001')
+    expect($po->number)->toBe('PO-MAIN-'.now()->year.'-00001')
         ->and((float) $po->total)->toBe(24500 + 12480 + 2460.0)
-        ->and((float) $this->cement->fresh()->qty_on_hand)->toBe(120.0)
+        ->and((float) stockOf($this->cement)->qty_on_hand)->toBe(120.0)
         ->and(StockMovement::query()->count())->toBe(0);
 });
 
@@ -83,10 +83,10 @@ it('posts a partial receipt with damaged units and marks the PO partially receiv
         ],
     ])
         ->assertCreated()
-        ->assertJsonPath('number', 'GR-'.now()->year.'-00001')
+        ->assertJsonPath('number', 'GR-MAIN-'.now()->year.'-00001')
         ->assertJsonPath('data.damaged_value', 490);
 
-    $cement = $this->cement->fresh();
+    $cement = stockOf($this->cement);
     expect((float) $cement->qty_on_hand)->toBe(218.0)
         ->and((float) $cement->qty_damaged)->toBe(2.0)
         ->and($po->fresh()->status)->toBe('partially_received');
@@ -141,7 +141,7 @@ it('posts a direct receipt and sets the first cost of a new product', function (
     ])->assertCreated();
 
     expect((float) $new->fresh()->average_cost)->toBe(54.0)
-        ->and((float) $new->fresh()->qty_on_hand)->toBe(50.0);
+        ->and((float) stockOf($new)->qty_on_hand)->toBe(50.0);
 });
 
 it('suggests what to reorder, net of what is already on order', function () {
@@ -166,7 +166,7 @@ it('accepts whole quantities passed as integers by internal callers', function (
     $po = orderPo(['lines' => [['product_id' => $this->screw->id, 'qty_ordered' => 60, 'unit_cost' => 41]]]);
 
     $receipt = app(ReceivingService::class)->post(
-        $this->owner, $po, $this->supplier,
+        $this->owner, mainStore(), $po, $this->supplier,
         [['product_id' => $this->screw->id, 'purchase_order_line_id' => lineFor($po, $this->screw), 'qty_good' => 60, 'qty_damaged' => 0, 'unit_cost' => 41]],
         0, 'DR-1', null,
     );

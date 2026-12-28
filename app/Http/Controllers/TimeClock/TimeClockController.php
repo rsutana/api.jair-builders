@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\TimeClock\IndexTimeEntryRequest;
 use App\Http\Requests\TimeClock\PunchRequest;
 use App\Http\Resources\TimeEntryResource;
+use App\Services\CurrentStore;
 use App\Services\TimeClockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,7 +17,7 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
  */
 class TimeClockController extends Controller
 {
-    public function __construct(private TimeClockService $clock) {}
+    public function __construct(private TimeClockService $clock, private CurrentStore $store) {}
 
     public function show(Request $request): JsonResponse
     {
@@ -30,7 +31,7 @@ class TimeClockController extends Controller
      */
     public function punch(PunchRequest $request): JsonResponse
     {
-        $this->clock->punch($request->user(), (string) $request->validated('type'), $request->details());
+        $this->clock->punch($request->user(), $this->store->require(...), (string) $request->validated('type'), $request->details());
 
         return response()->json($this->clock->status($request->user()), 201);
     }
@@ -39,7 +40,7 @@ class TimeClockController extends Controller
     {
         $userId = $request->user()->id;
         $entries = $this->clock->entries($request->period(), $userId)
-            ->with(['shift', 'corrector'])
+            ->with(['shift.store', 'corrector'])
             ->paginate($request->perPage())
             ->withQueryString();
 

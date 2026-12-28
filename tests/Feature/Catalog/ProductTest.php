@@ -13,9 +13,9 @@ beforeEach(function () {
 
 it('lists products with stock status counts and value for the owner', function () {
     actingAsOwner();
-    Product::factory()->for($this->category)->priced(285, 245)->withStock(120)->create(['reorder_level' => 50, 'name' => 'Portland Cement']);
-    Product::factory()->for($this->category)->priced(120, 95)->withStock(8)->create(['reorder_level' => 20, 'name' => 'Coco Lumber']);
-    Product::factory()->for($this->category)->priced(145, 118)->withStock(0)->create(['reorder_level' => 30, 'name' => 'PVC Pipe']);
+    Product::factory()->for($this->category)->priced(285, 245)->withStock(120, reorder: 50)->create(['name' => 'Portland Cement']);
+    Product::factory()->for($this->category)->priced(120, 95)->withStock(8, reorder: 20)->create(['name' => 'Coco Lumber']);
+    Product::factory()->for($this->category)->priced(145, 118)->withStock(0, reorder: 30)->create(['name' => 'PVC Pipe']);
     Product::factory()->for($this->category)->priced(55)->withStock(0)->create(['name' => 'New screw']);
 
     $this->getJson('/api/v1/products')
@@ -33,7 +33,7 @@ it('lists products with stock status counts and value for the owner', function (
 
 it('counts held (reserved) quantity as unavailable', function () {
     actingAsOwner();
-    Product::factory()->for($this->category)->withStock(25)->create(['qty_reserved' => 20, 'reorder_level' => 10]);
+    Product::factory()->for($this->category)->withStock(25, reorder: 10, reserved: 20)->create();
 
     $this->getJson('/api/v1/products?filter=low')
         ->assertJsonCount(1, 'data')
@@ -77,7 +77,7 @@ it('creates a product with opening stock through the ledger', function () {
 
     $this->postJson('/api/v1/products', [
         'sku' => 'scr-010', 'name' => 'Wood Screw 3 in', 'category_id' => $this->category->id, 'unit' => 'box',
-        'price' => 70, 'average_cost' => 52, 'reorder_level' => 10, 'opening_qty' => 40,
+        'price' => 70, 'average_cost' => 52, 'stocks' => [['store_id' => mainStore()->id, 'reorder_level' => 10, 'opening_qty' => 40]],
     ])
         ->assertCreated()
         ->assertJsonPath('sku', 'SCR-010')
@@ -112,7 +112,7 @@ it('updates details and price together, logging the price change', function () {
     actingAsOwner(['name' => 'Ana Reyes']);
     $product = Product::factory()->for($this->category)->priced(285, 245, 265)->create();
 
-    $this->patchJson("/api/v1/products/{$product->id}", ['name' => 'Cement 40kg', 'reorder_level' => 60, 'price' => 290, 'min_price' => 270])
+    $this->patchJson("/api/v1/products/{$product->id}", ['name' => 'Cement 40kg', 'stocks' => [['store_id' => mainStore()->id, 'reorder_level' => 60]], 'price' => 290, 'min_price' => 270])
         ->assertOk()
         ->assertJsonPath('name', 'Cement 40kg')
         ->assertJsonPath('reorder_level', 60)
@@ -232,10 +232,10 @@ it('finds products by brand name and filters them by brand', function () {
 
 it('sorts the whole list by a column in both directions, ties by name', function (string $sort, array $ascending, array $descending) {
     actingAsOwner();
-    Product::factory()->for($this->category)->priced(300, 200)->withStock(5)->create(['name' => 'Cement', 'reorder_level' => 30, 'qty_damaged' => 1]);
-    Product::factory()->for($this->category)->priced(20, 10)->withStock(40)->create(['name' => 'Bolt', 'reorder_level' => 20, 'qty_damaged' => 0]);
-    Product::factory()->for($this->category)->priced(900, 800)->withStock(-3)->create(['name' => 'Drill', 'reorder_level' => 10, 'qty_damaged' => 2]);
-    Product::factory()->for($this->category)->priced(50)->withStock(40)->create(['name' => 'Anchor', 'reorder_level' => 20, 'qty_damaged' => 0]);
+    Product::factory()->for($this->category)->priced(300, 200)->withStock(5, reorder: 30, damaged: 1)->create(['name' => 'Cement']);
+    Product::factory()->for($this->category)->priced(20, 10)->withStock(40, reorder: 20, damaged: 0)->create(['name' => 'Bolt']);
+    Product::factory()->for($this->category)->priced(900, 800)->withStock(-3, reorder: 10, damaged: 2)->create(['name' => 'Drill']);
+    Product::factory()->for($this->category)->priced(50)->withStock(40, reorder: 20, damaged: 0)->create(['name' => 'Anchor']);
 
     $names = fn (string $direction): array => $this->getJson("/api/v1/products?sort={$sort}&direction={$direction}")->assertOk()->json('data.*.name');
 

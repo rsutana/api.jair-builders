@@ -22,6 +22,7 @@ class GoodsReceiptResource extends JsonResource
             'number' => $this->number,
             'purchase_order_id' => $this->purchase_order_id,
             'purchase_order_number' => $this->whenLoaded('purchaseOrder', fn (): ?string => $this->purchaseOrder?->number),
+            'store' => $this->whenLoaded('store', fn (): array => ['id' => $this->store->id, 'code' => $this->store->code, 'name' => $this->store->name]),
             'supplier' => $this->whenLoaded('supplier', fn (): array => ['id' => $this->supplier->id, 'name' => $this->supplier->name]),
             'delivery_receipt_no' => $this->delivery_receipt_no,
             'supplier_invoice_no' => $this->supplier_invoice_no,

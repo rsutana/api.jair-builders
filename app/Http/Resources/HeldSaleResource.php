@@ -27,7 +27,7 @@ class HeldSaleResource extends JsonResource
                 'discount_pct' => (float) $line->discount_pct,
                 'product' => new ProductResource($line->product),
             ])->all()),
-            'estimated_total' => $this->whenLoaded('lines', fn (): float => round($this->lines->sum(fn ($line): float => (float) $line->qty * (float) $line->product->price * (1 - (float) $line->discount_pct / 100)), 2)),
+            'estimated_total' => $this->whenLoaded('lines', fn (): float => round($this->lines->sum(fn ($line): float => (float) $line->qty * $line->product->prices()->forQty((float) $line->qty) * (1 - (float) $line->discount_pct / 100)), 2)),
             'released_at' => $this->released_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
         ];

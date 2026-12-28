@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\Lookups\Role;
+use App\Models\Store;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -35,6 +36,19 @@ class UserFactory extends Factory
             'is_active' => true,
             'remember_token' => Str::random(10),
         ];
+    }
+
+    /**
+     * Everyone works in the first store, unless `inStores()` says otherwise.
+     */
+    public function configure(): static
+    {
+        return $this->afterCreating(fn (User $user) => $user->stores()->sync(Store::query()->orderBy('id')->limit(1)->pluck('id')));
+    }
+
+    public function inStores(Store ...$stores): static
+    {
+        return $this->afterCreating(fn (User $user) => $user->stores()->sync(array_map(fn (Store $store): int => $store->id, $stores)));
     }
 
     public function owner(): static

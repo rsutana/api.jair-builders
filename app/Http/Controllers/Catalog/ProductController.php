@@ -8,6 +8,7 @@ use App\Http\Requests\Product\StoreProductRequest;
 use App\Http\Requests\Product\UpdateProductRequest;
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
+use App\Services\CurrentStore;
 use App\Services\ProductService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -17,11 +18,20 @@ use Symfony\Component\HttpFoundation\Response;
 
 class ProductController extends Controller
 {
-    public function __construct(private ProductService $products) {}
+    /**
+     * `stocks` for the breakdown per store.
+     *
+     * @var list<string>
+     */
+    private const DETAILS = ['category', 'brand', 'preferredSupplier', 'stocks.store'];
+
+    public function __construct(private ProductService $products, private CurrentStore $store) {}
 
     public function index(IndexProductRequest $request): AnonymousResourceCollection
     {
+        $storeIds = $this->store->ids();
         $base = Product::query()
+            ->withStockIn($storeIds)
             ->search($request->validated('search'))
             ->when($request->validated('category_id'), fn (Builder $query, int|string $id) => $query->where('category_id', $id))
             ->when($request->validated('brand_id'), fn (Builder $query, int|string $id) => $query->where('brand_id', $id))
@@ -37,7 +47,7 @@ class ProductController extends Controller
         });
 
         $products = $filtered
-            ->with(['category', 'brand', 'preferredSupplier'])
+            ->with(self::DETAILS)
             ->sorted($request->validated('sort') ?? 'name', $request->validated('direction') ?? 'asc')
             ->paginate((int) ($request->validated('per_page') ?? 50))
             ->withQueryString();
@@ -51,7 +61,7 @@ class ProductController extends Controller
                 'damaged' => (clone $base)->where('qty_damaged', '>', 0)->count(),
             ],
             'stock_value' => $request->user()->can('view-cost')
-                ? round((float) Product::query()->where('is_active', true)->selectRaw('COALESCE(SUM('.Product::STOCK_VALUE_SQL.'), 0) as value')->value('value'), 2)
+                ? round((float) Product::query()->withStockIn($storeIds)->where('is_active', true)->select([])->selectRaw('COALESCE(SUM('.Product::STOCK_VALUE_SQL.'), 0) as value')->value('value'), 2)
                 : null,
         ]]);
     }
@@ -60,7 +70,7 @@ class ProductController extends Controller
     {
         abort_unless($request->user()->can('manage-products') || $request->user()->can('use-pos'), 403);
 
-        $product->load(['category', 'brand', 'preferredSupplier']);
+        $this->loadDetail($product);
 
         if ($request->user()->can('manage-products')) {
             $this->loadPriceHistory($product);
@@ -73,20 +83,27 @@ class ProductController extends Controller
     {
         $product = $this->products->create($request->user(), $request->productData());
 
-        return (new ProductResource($product->load(['category', 'brand', 'preferredSupplier'])))
+        return (new ProductResource($this->loadDetail($product)))
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
     }
 
     public function update(UpdateProductRequest $request, Product $product): ProductResource
     {
-        $this->products->update($request->user(), $product, $request->validated());
+        $this->products->update($request->user(), $product, $request->productData());
 
-        return new ProductResource($this->loadPriceHistory($product->load(['category', 'brand', 'preferredSupplier'])));
+        return new ProductResource($this->loadPriceHistory($this->loadDetail($product)));
+    }
+
+    private function loadDetail(Product $product): Product
+    {
+        Product::loadStock([$product->load(self::DETAILS)], $this->store->ids());
+
+        return $product;
     }
 
     private function loadPriceHistory(Product $product): Product
     {
-        return $product->load(['priceChanges' => fn ($query) => $query->with('user')->latest('id')->limit(10)]);
+        return $product->load(['priceChanges' => fn ($query) => $query->with(['user', 'store'])->latest('id')->limit(10)]);
     }
 }

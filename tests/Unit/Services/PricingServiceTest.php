@@ -15,7 +15,7 @@ beforeEach(function () {
 
 function quote(array $lines)
 {
-    return test()->pricing->quote(test()->clerk, test()->walkIn, $lines);
+    return test()->pricing->quote(test()->clerk, mainStore(), test()->walkIn, $lines);
 }
 
 it('totals the prototype cart with 12% VAT on top', function () {
@@ -76,7 +76,7 @@ it('needs the Owner PIN when a discount goes below the minimum price', function 
 });
 
 it('flags selling over the available quantity, counting held stock as taken', function () {
-    $lumber = Product::factory()->priced(120, 95)->withStock(8)->create(['qty_reserved' => 2]);
+    $lumber = Product::factory()->priced(120, 95)->withStock(8, reserved: 2)->create();
 
     $quote = quote([['product_id' => $lumber->id, 'qty' => 7]]);
 

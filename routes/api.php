@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\DataExportController;
 use App\Http\Controllers\Admin\LookupController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SettingsController;
+use App\Http\Controllers\Admin\StoreController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\PasswordResetController;
@@ -28,9 +29,11 @@ use App\Http\Controllers\Sales\SaleVoidController;
 use App\Http\Controllers\Stock\DamagedStockController;
 use App\Http\Controllers\Stock\StockAdjustmentController;
 use App\Http\Controllers\Stock\StockMovementController;
+use App\Http\Controllers\Stock\StockTransferController;
 use App\Http\Controllers\StoreSettingController;
 use App\Http\Controllers\TimeClock\TimeClockController;
 use App\Http\Controllers\TimeClock\TimeRecordController;
+use App\Http\Middleware\EnsureStoreAccess;
 use App\Http\Middleware\EnsureUserIsActive;
 use Illuminate\Support\Facades\Route;
 
@@ -39,7 +42,7 @@ Route::post('login/pin', [AuthController::class, 'loginWithPin'])->middleware('t
 Route::post('forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:6,1')->name('password.email');
 Route::post('reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:6,1')->name('password.update');
 
-Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (): void {
+Route::middleware(['auth:sanctum', EnsureUserIsActive::class, EnsureStoreAccess::class])->group(function (): void {
     Route::get('me', [AuthController::class, 'me'])->name('me');
     Route::post('logout', [AuthController::class, 'logout'])->name('logout');
     Route::put('me/password', [AuthController::class, 'changePassword'])->name('me.password');
@@ -66,6 +69,16 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function (
     Route::post('stock/adjustments', [StockAdjustmentController::class, 'store'])->name('stock.adjustments.store');
     Route::post('stock/damaged/{product}/restore', [DamagedStockController::class, 'restore'])->name('stock.damaged.restore');
     Route::post('stock/damaged/{product}/write-off', [DamagedStockController::class, 'writeOff'])->name('stock.damaged.write-off');
+
+    Route::get('transfers', [StockTransferController::class, 'index'])->name('transfers.index');
+    Route::post('transfers', [StockTransferController::class, 'store'])->name('transfers.store');
+    Route::get('transfers/{transfer}', [StockTransferController::class, 'show'])->name('transfers.show');
+    Route::post('transfers/{transfer}/receive', [StockTransferController::class, 'receive'])->name('transfers.receive');
+    Route::post('transfers/{transfer}/cancel', [StockTransferController::class, 'cancel'])->name('transfers.cancel');
+
+    Route::get('stores', [StoreController::class, 'index'])->name('stores.index');
+    Route::post('stores', [StoreController::class, 'store'])->name('stores.store');
+    Route::patch('stores/{store}', [StoreController::class, 'update'])->name('stores.update');
 
     Route::get('store', [StoreSettingController::class, 'show'])->name('store.show');
 

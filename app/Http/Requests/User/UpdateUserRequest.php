@@ -10,6 +10,8 @@ use Illuminate\Validation\Validator;
 
 class UpdateUserRequest extends FormRequest
 {
+    use StoreAssignment;
+
     public function authorize(): bool
     {
         return $this->user()->can('manage-users');
@@ -40,6 +42,7 @@ class UpdateUserRequest extends FormRequest
             'emergency_contact_name' => ['sometimes', 'nullable', 'string', 'max:120'],
             'emergency_contact_mobile' => ['sometimes', 'nullable', 'string', 'max:40'],
             'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            ...$this->storeRules($this->losesEveryStore($target) ? 'required' : 'sometimes', $this->roleAfter($target)),
         ];
     }
 
@@ -49,6 +52,7 @@ class UpdateUserRequest extends FormRequest
     public function messages(): array
     {
         return [
+            ...$this->storeMessages(),
             'mobile.regex' => 'Enter a mobile number like 0917 800 1122.',
             'mobile.unique' => 'Another user has this mobile number.',
         ];
@@ -71,5 +75,18 @@ class UpdateUserRequest extends FormRequest
                 $validator->errors()->add('mobile', 'Enter the mobile number they sign in with.');
             }
         }];
+    }
+
+    private function roleAfter(User $target): string
+    {
+        return is_string($this->input('role')) ? $this->input('role') : $target->role;
+    }
+
+    /**
+     * Someone who saw every store gets a role that doesn't, and has no store of their own yet.
+     */
+    private function losesEveryStore(User $target): bool
+    {
+        return ! in_array('view-all-stores', Role::permissionsFor($this->roleAfter($target)), true) && $target->stores()->doesntExist();
     }
 }

@@ -16,7 +16,7 @@ class SaleVoidController extends Controller
     {
         $sale = $this->sales->void($request->user(), $sale, $request->validated('reason'), $request->validated('authorization_ids') ?? []);
 
-        return (new SaleResource($sale->load(['customer', 'cashier', 'voider', 'lines.product'])->loadCount('returns')))
+        return (new SaleResource($sale->load(['customer', 'cashier', 'store', 'voider', 'lines.product'])->loadCount('returns')))
             ->additional(['number' => $sale->void_number]);
     }
 }

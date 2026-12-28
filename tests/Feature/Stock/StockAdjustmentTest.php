@@ -17,11 +17,11 @@ it('posts a counted quantity as the difference', function () {
         ->assertJsonPath('qty_before', 450)
         ->assertJsonPath('qty_change', -4.5)
         ->assertJsonPath('qty_after', 445.5)
-        ->assertJsonPath('number', 'ADJ-'.now()->year.'-00001');
+        ->assertJsonPath('number', 'ADJ-MAIN-'.now()->year.'-00001');
 
     $movement = StockMovement::query()->sole();
-    expect((float) $this->product->fresh()->qty_on_hand)->toBe(445.5)
-        ->and($movement->reference_number)->toBe('ADJ-'.now()->year.'-00001')
+    expect((float) stockOf($this->product)->qty_on_hand)->toBe(445.5)
+        ->and($movement->reference_number)->toBe('ADJ-MAIN-'.now()->year.'-00001')
         ->and($movement->note)->toBe('Count correction · Shelf B')
         ->and($movement->user_id)->toBe($this->owner->id);
 });

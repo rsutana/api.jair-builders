@@ -26,7 +26,7 @@ class ReturnService
     ) {}
 
     /**
-     * Price each returned unit at what the customer actually paid (after discount, incl. VAT).
+     * Returns stay in the store of the sale. Price each returned unit at what the customer actually paid (after discount, incl. VAT).
      *
      * @param  list<array{sale_line_id: int, qty_good?: float|int|string|null, qty_damaged?: float|int|string|null}>  $lines
      * @return array{lines: list<array{line: SaleLine, good: float, damaged: float, amount: float}>, total: float, items: float}
@@ -107,7 +107,8 @@ class ReturnService
     public function create(User $user, Sale $sale, array $data): SaleReturn
     {
         return DB::transaction(function () use ($user, $sale, $data): SaleReturn {
-            $sale = Sale::query()->lockForUpdate()->findOrFail($sale->id);
+            $sale = Sale::query()->lockForUpdate()->with('store')->findOrFail($sale->id);
+            $store = $sale->store;
             $priced = $this->price($sale, $data['lines']);
             $method = $data['refund_method'];
 
@@ -119,7 +120,7 @@ class ReturnService
             }
 
             $return = SaleReturn::query()->create([
-                'number' => $this->numbers->next(DocumentType::SALE_RETURN),
+                'number' => $this->numbers->next(DocumentType::SALE_RETURN, $store),
                 'sale_id' => $sale->id,
                 'user_id' => $user->id,
                 'reason' => $data['reason'],
@@ -127,7 +128,7 @@ class ReturnService
                 'refund_total' => $priced['total'],
             ]);
 
-            $this->authorizations->consume($user, $this->requirements($sale, $priced['total']), $data['authorization_ids'] ?? [], $return, $data['reason']);
+            $this->authorizations->consume($user, $store, $this->requirements($sale, $priced['total']), $data['authorization_ids'] ?? [], $return, $data['reason']);
 
             foreach ($priced['lines'] as $row) {
                 $line = $row['line'];
@@ -141,11 +142,11 @@ class ReturnService
                 $line->increment('qty_returned', $row['good'] + $row['damaged']);
 
                 if ($row['good'] > 0) {
-                    $this->stock->move($line->product, StockMovementType::RETURN_GOOD, StockBucket::SELLABLE, $row['good'], $user, $return, $return->number, $data['reason']);
+                    $this->stock->move($line->product, $store, StockMovementType::RETURN_GOOD, StockBucket::SELLABLE, $row['good'], $user, $return, $return->number, $data['reason']);
                 }
 
                 if ($row['damaged'] > 0) {
-                    $this->stock->move($line->product, StockMovementType::RETURN_DAMAGED, StockBucket::DAMAGED, $row['damaged'], $user, $return, $return->number, $data['reason']);
+                    $this->stock->move($line->product, $store, StockMovementType::RETURN_DAMAGED, StockBucket::DAMAGED, $row['damaged'], $user, $return, $return->number, $data['reason']);
                 }
             }
 

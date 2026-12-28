@@ -3,6 +3,8 @@
 namespace App\Http\Resources;
 
 use App\Models\Product;
+use App\Models\ProductStock;
+use App\Services\CurrentStore;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -12,13 +14,16 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class ProductResource extends JsonResource
 {
     /**
+     * `price`, `min_price` and wholesale are always the normal ones, the ones a form edits; `selling` is what the
+     * chosen store asks. Quantities are those of the stores asked for, `stores` has them one by one.
      * Cost, margin and stock value are Owner-only: clerks never receive them.
      *
      * @return array<string, mixed>
      */
     public function toArray(Request $request): array
     {
-        $price = (float) $this->price;
+        $selling = $this->resource->prices();
+        $price = $selling->price;
         $cost = $this->average_cost !== null ? (float) $this->average_cost : null;
         $profit = $cost !== null ? round($price - $cost, 2) : null;
 
@@ -34,16 +39,16 @@ class ProductResource extends JsonResource
             'preferred_supplier_id' => $this->preferred_supplier_id,
             'unit' => $this->unit,
             'barcode' => $this->barcode,
-            'price' => $price,
-            'wholesale_price' => $this->wholesale_price !== null ? (float) $this->wholesale_price : null,
-            'wholesale_min_qty' => $this->wholesale_min_qty !== null ? (float) $this->wholesale_min_qty : null,
-            'min_price' => (float) $this->min_price,
+            ...$this->resource->normalPrices()->toArray(),
+            'selling' => [...$selling->toArray(), 'is_store_price' => $selling->isStorePrice],
+            'has_store_prices' => (int) $this->priced_stores > 0,
             'reorder_level' => (float) $this->reorder_level,
             'max_stock' => (float) $this->max_stock,
             'qty_on_hand' => (float) $this->qty_on_hand,
             'qty_reserved' => (float) $this->qty_reserved,
             'qty_available' => $this->availableQty(),
             'qty_damaged' => (float) $this->qty_damaged,
+            'stores' => $this->whenLoaded('stocks', fn (): array => $this->storeRows()),
             'is_decimal_qty' => $this->is_decimal_qty,
             'is_active' => $this->is_active,
             'stock_status' => $this->stockStatus(),
@@ -61,8 +66,44 @@ class ProductResource extends JsonResource
             'gross_profit' => $profit,
             'margin_pct' => $profit !== null && $price > 0 ? round($profit / $price * 100, 1) : null,
             'markup_pct' => $profit !== null && $cost > 0 ? round($profit / $cost * 100, 1) : null,
-            'stock_value' => round(max(0.0, (float) $this->qty_on_hand) * ($cost ?? 0), 2),
+            'stock_value' => round((float) $this->qty_valued * ($cost ?? 0), 2),
             'damaged_value' => round((float) $this->qty_damaged * ($cost ?? 0), 2),
         ];
+    }
+
+    /**
+     * Every open store. Of the ones the user doesn't work in, only what they have to sell.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function storeRows(): array
+    {
+        $ownIds = app(CurrentStore::class)->accessibleIds();
+
+        return array_values($this->stocks
+            ->filter(fn (ProductStock $stock): bool => $stock->store->is_active)
+            ->sortBy('store_id')
+            ->map(function (ProductStock $stock) use ($ownIds): array {
+                $isOwn = in_array($stock->store_id, $ownIds, true);
+                $row = [
+                    'store_id' => $stock->store_id,
+                    'name' => $stock->store->name,
+                    'is_own' => $isOwn,
+                    'is_stocked' => $stock->is_stocked,
+                    'qty_available' => $stock->availableQty(),
+                ];
+
+                return ! $isOwn ? $row : [
+                    ...$row,
+                    'qty_on_hand' => (float) $stock->qty_on_hand,
+                    'qty_reserved' => (float) $stock->qty_reserved,
+                    'qty_damaged' => (float) $stock->qty_damaged,
+                    'reorder_level' => (float) $stock->reorder_level,
+                    'max_stock' => (float) $stock->max_stock,
+                    'is_low' => $stock->isLow(),
+                    'is_out' => $stock->isOut(),
+                    'prices' => $stock->prices()?->toArray(),
+                ];
+            })->all());
     }
 }

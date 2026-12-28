@@ -8,8 +8,8 @@ use App\Models\Sale;
 beforeEach(function () {
     seedStore();
     $this->owner = actingAsOwner();
-    $this->cement = Product::factory()->for(Category::factory()->state(['name' => 'Cement & masonry']))->priced(285, 245)->withStock(120)->create(['name' => 'Portland Cement', 'reorder_level' => 50]);
-    $this->lumber = Product::factory()->priced(120, 95)->withStock(8)->create(['name' => 'Coco Lumber', 'reorder_level' => 20, 'max_stock' => 80]);
+    $this->cement = Product::factory()->for(Category::factory()->state(['name' => 'Cement & masonry']))->priced(285, 245)->withStock(120, reorder: 50)->create(['name' => 'Portland Cement']);
+    $this->lumber = Product::factory()->priced(120, 95)->withStock(8, reorder: 20, max: 80)->create(['name' => 'Coco Lumber']);
 
     $sale = fn (array $lines, string $method = 'cash', array $extra = []) => Sale::query()->findOrFail($this->postJson('/api/v1/sales', [
         'customer_id' => Customer::walkIn()->id, 'lines' => $lines, 'payment_method' => $method, 'amount_received' => 100000, ...$extra,
@@ -35,7 +35,7 @@ it('summarises today on the dashboard', function () {
 });
 
 it('links stock that needs attention to the exact stock view', function () {
-    $this->cement->update(['qty_damaged' => 2]);
+    stockOf($this->cement)->update(['qty_damaged' => 2]);
     $this->postJson('/api/v1/sales', [
         'customer_id' => Customer::walkIn()->id, 'lines' => [cartLine($this->lumber, 7)], 'payment_method' => 'cash', 'amount_received' => 1000, 'override_reason' => 'Stock count is wrong',
     ])->assertCreated();

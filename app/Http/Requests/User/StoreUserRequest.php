@@ -9,6 +9,8 @@ use Illuminate\Validation\Rule;
 
 class StoreUserRequest extends FormRequest
 {
+    use StoreAssignment;
+
     public function authorize(): bool
     {
         return $this->user()->can('manage-users');
@@ -16,6 +18,8 @@ class StoreUserRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $this->assignOnlyStore();
+
         if (is_string($this->input('mobile'))) {
             $this->merge(['mobile' => User::normalizeMobile($this->input('mobile'))]);
         }
@@ -39,6 +43,7 @@ class StoreUserRequest extends FormRequest
             'emergency_contact_name' => ['nullable', 'string', 'max:120'],
             'emergency_contact_mobile' => ['nullable', 'string', 'max:40'],
             'notes' => ['nullable', 'string', 'max:2000'],
+            ...$this->storeRules('present', is_string($this->input('role')) ? $this->input('role') : null),
         ];
     }
 
@@ -48,6 +53,7 @@ class StoreUserRequest extends FormRequest
     public function messages(): array
     {
         return [
+            ...$this->storeMessages(),
             'mobile.required' => 'Enter the mobile number they sign in with.',
             'mobile.regex' => 'Enter a mobile number like 0917 800 1122.',
             'mobile.unique' => 'Another user has this mobile number.',
@@ -57,7 +63,7 @@ class StoreUserRequest extends FormRequest
     /**
      * Employees have no username or email here: they never sign in with a password.
      *
-     * @return array{name: string, username: string|null, email: string|null, mobile: string|null, role: string, pin: string|null, login_pin: string|null, emergency_contact_name: string|null, emergency_contact_mobile: string|null, notes: string|null}
+     * @return array{name: string, username: string|null, email: string|null, mobile: string|null, role: string, pin: string|null, login_pin: string|null, emergency_contact_name: string|null, emergency_contact_mobile: string|null, notes: string|null, store_ids: list<int>}
      */
     public function userData(): array
     {
@@ -74,6 +80,7 @@ class StoreUserRequest extends FormRequest
             'emergency_contact_name' => $this->validated('emergency_contact_name'),
             'emergency_contact_mobile' => $this->validated('emergency_contact_mobile'),
             'notes' => $this->validated('notes'),
+            'store_ids' => array_map(intval(...), array_values((array) $this->validated('store_ids'))),
         ];
     }
 

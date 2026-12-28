@@ -34,7 +34,7 @@ it('quotes the cart on the server', function () {
 it('completes a cash sale, records change and takes the stock out', function () {
     $this->postJson('/api/v1/sales', cashSale([cartLine($this->cement, 10)], 3200))
         ->assertCreated()
-        ->assertJsonPath('number', 'INV-'.now()->year.'-00001')
+        ->assertJsonPath('number', 'INV-MAIN-'.now()->year.'-00001')
         ->assertJsonPath('total', 3192)
         ->assertJsonPath('change_due', 8)
         ->assertJsonPath('display_status', 'paid')
@@ -53,7 +53,7 @@ it('does not post the same sale twice for one Idempotency-Key', function () {
     $this->withHeader('Idempotency-Key', 'abc-123')->postJson('/api/v1/sales', $payload)->assertOk();
 
     expect(Sale::query()->count())->toBe(1)
-        ->and((float) $this->cement->fresh()->qty_on_hand)->toBe(99.0);
+        ->and((float) stockOf($this->cement)->qty_on_hand)->toBe(99.0);
 });
 
 it('refuses short cash and missing e-wallet or card references', function (array $payload, string $field) {
@@ -62,7 +62,7 @@ it('refuses short cash and missing e-wallet or card references', function (array
         ->assertJsonValidationErrors([$field]);
 
     expect(Sale::query()->count())->toBe(0)
-        ->and((float) $this->cement->fresh()->qty_on_hand)->toBe(100.0);
+        ->and((float) stockOf($this->cement)->qty_on_hand)->toBe(100.0);
 })->with([
     'short cash' => [['payment_method' => 'cash', 'amount_received' => 100], 'amount_received'],
     'no cash' => [['payment_method' => 'cash'], 'amount_received'],

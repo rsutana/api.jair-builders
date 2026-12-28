@@ -8,6 +8,7 @@ use App\Http\Requests\TimeClock\IndexTimeRecordRequest;
 use App\Http\Resources\EmployeeResource;
 use App\Http\Resources\TimeEntryResource;
 use App\Models\TimeEntry;
+use App\Services\CurrentStore;
 use App\Services\TimeClockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -22,20 +23,20 @@ class TimeRecordController extends Controller
     /**
      * @var list<string>
      */
-    private const DETAILS = ['shift', 'user', 'corrector', 'startPunch', 'endPunch'];
+    private const DETAILS = ['shift.store', 'user', 'corrector', 'startPunch', 'endPunch'];
 
-    public function __construct(private TimeClockService $clock) {}
+    public function __construct(private TimeClockService $clock, private CurrentStore $store) {}
 
     public function index(IndexTimeRecordRequest $request): AnonymousResourceCollection
     {
-        $entries = $this->clock->entries($request->period(), $request->employeeId(), $request->boolean('is_missing'))
+        $entries = $this->clock->entries($request->period(), $request->employeeId(), $this->storeIds(), $request->boolean('is_missing'))
             ->with(self::DETAILS)
             ->paginate($request->perPage())
             ->withQueryString();
 
         return TimeEntryResource::collection($entries)->additional(['meta' => [
-            ...$this->clock->summary($request->period(), $request->employeeId()),
-            'employees' => EmployeeResource::collection($this->clock->employees()),
+            ...$this->clock->summary($request->period(), $request->employeeId(), $this->storeIds()),
+            'employees' => EmployeeResource::collection($this->clock->employees($this->storeIds())),
         ]]);
     }
 
@@ -48,7 +49,7 @@ class TimeRecordController extends Controller
 
         return response()->json([
             'server_time' => now()->toIso8601String(),
-            'people' => $this->clock->today()->map(fn (array $day): array => [
+            'people' => $this->clock->today($this->storeIds())->map(fn (array $day): array => [
                 ...(new EmployeeResource($day['user']))->resolve(),
                 'mobile' => $day['user']->mobile,
                 ...Arr::except($day, 'user'),
@@ -61,5 +62,15 @@ class TimeRecordController extends Controller
         $entry = $this->clock->correct($request->user(), $entry, $request->times(), (string) $request->validated('reason'));
 
         return new TimeEntryResource($entry->load(self::DETAILS));
+    }
+
+    /**
+     * Null for the whole company, so people without a store are listed too.
+     *
+     * @return list<int>|null
+     */
+    private function storeIds(): ?array
+    {
+        return $this->store->isWholeCompany() ? null : $this->store->ids();
     }
 }

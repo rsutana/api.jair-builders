@@ -22,7 +22,7 @@ beforeEach(function () {
 function pin(string $action, array $context, ?float $amount = null): int
 {
     return app(OwnerAuthorizationService::class)
-        ->authorizeWithPin(test()->clerk, '1234', $action, 'Customer cancelled', $context, $amount)->id;
+        ->authorizeWithPin(test()->clerk, mainStore(), '1234', $action, 'Customer cancelled', $context, $amount)->id;
 }
 
 it('voids a same-day sale with the Owner PIN and puts the stock back', function () {
@@ -34,10 +34,10 @@ it('voids a same-day sale with the Owner PIN and puts the stock back', function 
         ->assertOk()
         ->assertJsonPath('data.status', 'voided')
         ->assertJsonPath('data.display_status', 'voided')
-        ->assertJsonPath('number', 'VOID-'.now()->year.'-00001');
+        ->assertJsonPath('number', 'VOID-MAIN-'.now()->year.'-00001');
 
-    expect((float) $this->paint->fresh()->qty_on_hand)->toBe(18.0)
-        ->and((float) $this->nails->fresh()->qty_on_hand)->toBe(96.5);
+    expect((float) stockOf($this->paint)->qty_on_hand)->toBe(18.0)
+        ->and((float) stockOf($this->nails)->qty_on_hand)->toBe(96.5);
 });
 
 it('does not let a clerk void an older sale or anyone void twice', function () {
@@ -68,11 +68,11 @@ it('returns good and damaged items to the right buckets and refunds what was pai
     ])
         ->assertCreated()
         ->assertJsonPath('data.refund_total', 1388.8)
-        ->assertJsonPath('number', 'RET-'.now()->year.'-00001')
+        ->assertJsonPath('number', 'RET-MAIN-'.now()->year.'-00001')
         ->assertJsonPath('sale.display_status', 'partly_returned')
         ->assertJsonPath('sale.can_void', false);
 
-    $paint = $this->paint->fresh();
+    $paint = stockOf($this->paint);
     expect((float) $paint->qty_on_hand)->toBe(16.0)
         ->and((float) $paint->qty_damaged)->toBe(1.0);
 });
@@ -118,17 +118,17 @@ it('asks for the late-return approval after the return window', function () {
 it('holds a cart, reserving its stock until it is resumed', function () {
     $held = $this->postJson('/api/v1/held-sales', ['customer_id' => Customer::walkIn()->id, 'lines' => [cartLine($this->paint, 5)]])
         ->assertCreated()
-        ->assertJsonPath('number', 'HLD-'.now()->year.'-00001')
+        ->assertJsonPath('number', 'HLD-MAIN-'.now()->year.'-00001')
         ->json('id');
 
-    expect($this->paint->fresh()->availableQty())->toBe(10.0);
+    expect(stockOf($this->paint)->availableQty())->toBe(10.0);
     $this->getJson('/api/v1/held-sales')->assertJsonCount(1);
 
     $this->postJson("/api/v1/held-sales/{$held}/resume")
         ->assertOk()
         ->assertJsonPath('lines.0.qty', 5);
 
-    expect($this->paint->fresh()->availableQty())->toBe(15.0);
+    expect(stockOf($this->paint)->availableQty())->toBe(15.0);
     $this->getJson('/api/v1/held-sales')->assertJsonCount(0);
     $this->postJson("/api/v1/held-sales/{$held}/resume")->assertStatus(410);
 });
@@ -138,5 +138,5 @@ it('releases every held sale at the end of the day', function () {
 
     $this->artisan('pos:release-held-sales')->assertSuccessful();
 
-    expect((float) $this->paint->fresh()->qty_reserved)->toBe(0.0);
+    expect((float) stockOf($this->paint)->qty_reserved)->toBe(0.0);
 });

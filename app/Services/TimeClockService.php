@@ -6,11 +6,13 @@ use App\Data\TimePeriod;
 use App\Exceptions\BusinessRuleException;
 use App\Models\Lookups\TimeEntryType;
 use App\Models\Lookups\TimePunchType;
+use App\Models\Store;
 use App\Models\TimeEntry;
 use App\Models\TimePunch;
 use App\Models\TimeShift;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -39,7 +41,7 @@ class TimeClockService
     public function __construct(private AuditService $audit) {}
 
     /**
-     * @return array{state: string, since: string|null, shift_started_at: string|null, actions: list<string>, server_time: string, week: list<array<string, mixed>>}
+     * @return array{state: string, since: string|null, shift_started_at: string|null, actions: list<string>, store: array{id: int, name: string}|null, server_time: string, week: list<array<string, mixed>>}
      */
     public function status(User $user): array
     {
@@ -52,19 +54,22 @@ class TimeClockService
             'since' => $entry?->started_at->toIso8601String(),
             'shift_started_at' => $shift?->started_at->toIso8601String(),
             'actions' => $this->allowedPunches($state),
+            'store' => $shift === null ? null : ['id' => $shift->store->id, 'name' => $shift->store->name],
             'server_time' => now()->toIso8601String(),
             'week' => $this->week($user),
         ];
     }
 
     /**
-     * Record one tap. The user row is locked, so two quick taps can't both count.
+     * Record one tap. The user row is locked, so two quick taps can't both count. The store is asked for only
+     * at time in; the rest of the shift stays there.
      *
+     * @param  Closure(): Store  $storeToStart
      * @param  array{ip_address: string|null, latitude: float, longitude: float, location_accuracy_m: int|null, device_id: string|null, device_model: string|null, platform: string|null, user_agent: string|null, device_time: CarbonImmutable|null}  $details
      */
-    public function punch(User $user, string $type, array $details): TimePunch
+    public function punch(User $user, Closure $storeToStart, string $type, array $details): TimePunch
     {
-        return DB::transaction(function () use ($user, $type, $details): TimePunch {
+        return DB::transaction(function () use ($user, $storeToStart, $type, $details): TimePunch {
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
             $shift = $this->currentShift($user);
@@ -78,6 +83,7 @@ class TimeClockService
             $now = CarbonImmutable::now()->startOfSecond();
             $shift ??= TimeShift::query()->create([
                 'user_id' => $user->id,
+                'store_id' => $storeToStart()->id,
                 'work_date' => $now->toDateString(),
                 'started_at' => $now,
             ]);
@@ -109,9 +115,10 @@ class TimeClockService
     /**
      * Entries of a period, the latest day first and the latest entry first within a day.
      *
+     * @param  list<int>|null  $storeIds  null: wherever they worked
      * @return Builder<TimeEntry>
      */
-    public function entries(TimePeriod $period, ?int $userId = null, bool $isMissingOnly = false): Builder
+    public function entries(TimePeriod $period, ?int $userId = null, ?array $storeIds = null, bool $isMissingOnly = false): Builder
     {
         return TimeEntry::query()
             ->select('time_entries.*')
@@ -120,6 +127,7 @@ class TimeClockService
             ->where('time_shifts.work_date', '>=', $period->from->toDateString())
             ->where('time_shifts.work_date', '<', $period->to->addDay()->toDateString())
             ->when($userId, fn (Builder $query, int $id) => $query->where('time_entries.user_id', $id))
+            ->when($storeIds !== null, fn (Builder $query) => $query->whereIn('time_shifts.store_id', $storeIds))
             ->when($isMissingOnly, fn (Builder $query) => $this->whereMissingTimeOut($query))
             ->orderByDesc('time_shifts.work_date')
             ->orderBy('users.name')
@@ -131,42 +139,48 @@ class TimeClockService
     /**
      * Figures shown above the list, for the whole period and not only the page.
      *
+     * @param  list<int>|null  $storeIds
      * @return array{first_day: string, last_day: string, total_hours: float, break_hours: float, missing_count: int}
      */
-    public function summary(TimePeriod $period, ?int $userId = null): array
+    public function summary(TimePeriod $period, ?int $userId = null, ?array $storeIds = null): array
     {
-        $entries = $this->entries($period, $userId)->get();
+        $entries = $this->entries($period, $userId, $storeIds)->get();
 
         return [
             'first_day' => $period->from->toDateString(),
             'last_day' => $period->to->toDateString(),
             'total_hours' => $this->workedHours($entries),
             'break_hours' => $this->breakHours($entries),
-            'missing_count' => $this->whereMissingTimeOut($this->entries($period, $userId))->count(),
+            'missing_count' => $this->whereMissingTimeOut($this->entries($period, $userId, $storeIds))->count(),
         ];
     }
 
     /**
      * Where everyone is today: each person who can use the time clock, or did today, in one state.
-     * A shift that is still running counts as well when it started yesterday.
+     * A shift that is still running counts as well when it started yesterday. Of some stores only: the people
+     * who work there, without those who are in another store today.
      *
-     * @return Collection<int, array{user: User, state: string, since: string|null, first_in: string|null, last_out: string|null, hours: float}>
+     * @param  list<int>|null  $storeIds  null: the whole company
+     * @return Collection<int, array{user: User, store: string|null, state: string, since: string|null, first_in: string|null, last_out: string|null, hours: float}>
      */
-    public function today(): Collection
+    public function today(?array $storeIds = null): Collection
     {
         $today = CarbonImmutable::today()->toDateString();
-        $shifts = TimeShift::query()
+        $allShifts = TimeShift::query()
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $day) => $day->where('work_date', '>=', $today)->where('work_date', '<', CarbonImmutable::tomorrow()->toDateString()))
                 ->orWhere(fn (Builder $open) => $open->whereNull('ended_at')->where('started_at', '>', TimeShift::forgottenBefore())))
-            ->with('entries')
+            ->with(['entries', 'store'])
             ->orderBy('started_at')
             ->orderBy('id')
-            ->get()
-            ->groupBy('user_id');
+            ->get();
+        $shifts = $allShifts->filter(fn (TimeShift $shift): bool => $storeIds === null || in_array($shift->store_id, $storeIds, true))->groupBy('user_id');
 
         return User::query()
             ->where(fn (Builder $query) => $query
+                ->when($storeIds !== null, fn (Builder $here) => $here
+                    ->whereHas('stores', fn (Builder $store) => $store->whereIn('stores.id', $storeIds))
+                    ->whereNotIn('id', $allShifts->pluck('user_id')->diff($shifts->keys())))
                 ->where('is_active', true)
                 ->whereNotNull('login_pin')
                 ->whereHas('roleRecord', fn (Builder $role) => $role->where('is_app_login', true)))
@@ -175,19 +189,22 @@ class TimeClockService
             ->orderBy('id')
             ->get()
             ->toBase()
-            ->map(fn (User $user): array => ['user' => $user, ...$this->dayOf($shifts->get($user->id) ?? new Collection)]);
+            ->map(fn (User $user): array => ['user' => $user, 'store' => $shifts->get($user->id)?->last()?->store->name, ...$this->dayOf($shifts->get($user->id) ?? new Collection)]);
     }
 
     /**
      * People the time records can be filtered by: everyone who may use the app and anyone with records.
      *
+     * @param  list<int>|null  $storeIds  null: the whole company
      * @return Collection<int, User>
      */
-    public function employees(): Collection
+    public function employees(?array $storeIds = null): Collection
     {
         return User::query()
-            ->whereHas('roleRecord', fn (Builder $query) => $query->where('is_app_login', true))
-            ->orWhereIn('id', TimeShift::query()->select('user_id'))
+            ->where(fn (Builder $query) => $query
+                ->whereHas('roleRecord', fn (Builder $role) => $role->where('is_app_login', true))
+                ->when($storeIds !== null, fn (Builder $here) => $here->whereHas('stores', fn (Builder $store) => $store->whereIn('stores.id', $storeIds))))
+            ->orWhereIn('id', TimeShift::query()->when($storeIds !== null, fn (Builder $query) => $query->whereIn('store_id', $storeIds))->select('user_id'))
             ->orderBy('name')
             ->get();
     }

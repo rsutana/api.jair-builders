@@ -7,6 +7,8 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class StoreProductRequest extends FormRequest
 {
+    use StockRowRules;
+
     public function authorize(): bool
     {
         return $this->user()->can('manage-products');
@@ -37,10 +39,9 @@ class StoreProductRequest extends FormRequest
             'min_price' => ['nullable', 'numeric', 'gt:0', 'lte:price'],
             'wholesale_price' => ['nullable', 'required_with:wholesale_min_qty', 'numeric', 'gt:0', 'lt:price'],
             'wholesale_min_qty' => ['nullable', 'required_with:wholesale_price', 'numeric', 'gt:1'],
-            'reorder_level' => ['nullable', 'numeric', 'gte:0'],
-            'max_stock' => ['nullable', 'numeric', 'gte:0'],
             'is_decimal_qty' => ['boolean'],
-            'opening_qty' => ['nullable', 'numeric', 'gte:0'],
+            ...$this->stockRowRules(),
+            'stocks.*.opening_qty' => ['nullable', 'numeric', 'gte:0'],
         ];
     }
 
@@ -50,6 +51,7 @@ class StoreProductRequest extends FormRequest
     public function messages(): array
     {
         return [
+            ...$this->stockRowMessages(),
             'sku.unique' => 'This SKU already exists. Use another SKU.',
             'sku.regex' => 'Letters, numbers and dashes only.',
             'min_price.lte' => 'Minimum price can’t be above the selling price.',
@@ -63,8 +65,6 @@ class StoreProductRequest extends FormRequest
     public function productData(): array
     {
         $data = $this->validated();
-        $data['reorder_level'] ??= 0;
-        $data['max_stock'] ??= 0;
         $data['is_decimal_qty'] = $this->boolean('is_decimal_qty');
 
         return $data;

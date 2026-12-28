@@ -22,7 +22,7 @@ class UserController extends Controller
     {
         abort_unless($request->user()->can('manage-users'), 403);
 
-        return UserResource::collection(User::query()->orderByDesc('is_active')->orderBy('role')->orderBy('name')->get());
+        return UserResource::collection(User::query()->with('stores')->orderByDesc('is_active')->orderBy('role')->orderBy('name')->get());
     }
 
     /**
@@ -32,7 +32,7 @@ class UserController extends Controller
     {
         $result = $this->users->create($request->user(), $request->userData());
 
-        return (new UserResource($result['user']))
+        return (new UserResource($result['user']->load('stores')))
             ->additional(['temporary_password' => $result['temporary_password']])
             ->response()
             ->setStatusCode(201);
@@ -40,7 +40,7 @@ class UserController extends Controller
 
     public function update(UpdateUserRequest $request, User $user): UserResource
     {
-        return new UserResource($this->users->update($request->user(), $user, $request->validated()));
+        return new UserResource($this->users->update($request->user(), $user, $request->validated())->load('stores'));
     }
 
     public function resetPassword(Request $request, User $user): JsonResponse

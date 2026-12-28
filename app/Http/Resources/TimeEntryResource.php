@@ -20,6 +20,7 @@ class TimeEntryResource extends JsonResource
         return [
             'id' => $this->id,
             'work_date' => $this->shift?->work_date->toDateString(),
+            'store' => $this->shift?->relationLoaded('store') ? $this->shift->store->name : null,
             'type' => $this->type,
             'type_label' => TimeEntryType::label($this->type),
             'is_counted' => TimeEntryType::isCounted($this->type),

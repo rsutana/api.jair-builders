@@ -32,6 +32,8 @@ class SaleResource extends JsonResource
                 PaymentMethod::option($this->payment_method)->isCharge() && (float) $this->balance_due > 0 => 'on_account',
                 default => 'paid',
             },
+            // With what its receipt prints; empty fields are the company's.
+            'store' => $this->whenLoaded('store', fn (): array => $this->store->only(['id', 'code', 'name', 'address', 'phone', 'tin', 'receipt_footer'])),
             'customer' => $this->whenLoaded('customer', fn (): array => ['id' => $this->customer->id, 'name' => $this->customer->name, 'is_system' => $this->customer->is_system]),
             'cashier' => $this->whenLoaded('cashier', fn (): array => ['id' => $this->cashier->id, 'name' => $this->cashier->name]),
             'payment_method' => $this->payment_method,

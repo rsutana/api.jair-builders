@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\Store;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -26,19 +27,35 @@ class ProductFactory extends Factory
             'price' => $price,
             'min_price' => round($price * 0.9, 2),
             'average_cost' => round($price * 0.8, 2),
-            'reorder_level' => 10,
-            'max_stock' => 100,
-            'qty_on_hand' => 50,
-            'qty_reserved' => 0,
-            'qty_damaged' => 0,
             'is_decimal_qty' => false,
             'is_active' => true,
         ];
     }
 
-    public function withStock(float $qty): static
+    /**
+     * 50 on hand in the first store, unless `withStock()` says otherwise.
+     */
+    public function configure(): static
     {
-        return $this->state(fn (array $attributes): array => ['qty_on_hand' => $qty]);
+        return $this->afterCreating(fn (Product $product) => $this->setStock($product, null, ['qty_on_hand' => 50, 'reorder_level' => 10, 'max_stock' => 100]));
+    }
+
+    /**
+     * Stock in one store, the first one when none is given. Call it once per store.
+     */
+    public function withStock(float $qty, float $damaged = 0, float $reserved = 0, float $reorder = 10, float $max = 100, ?Store $store = null): static
+    {
+        return $this->afterCreating(fn (Product $product) => $this->setStock($product, $store, [
+            'qty_on_hand' => $qty, 'qty_damaged' => $damaged, 'qty_reserved' => $reserved, 'reorder_level' => $reorder, 'max_stock' => $max,
+        ]));
+    }
+
+    /**
+     * @param  array<string, float|int>  $values
+     */
+    private function setStock(Product $product, ?Store $store, array $values): void
+    {
+        $product->stocks()->where('store_id', $store->id ?? Store::query()->min('id'))->update([...$values, 'is_stocked' => true]);
     }
 
     public function priced(float $price, ?float $cost = null, ?float $minPrice = null): static

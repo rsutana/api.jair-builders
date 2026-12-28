@@ -8,10 +8,10 @@ use App\Models\User;
 class SalePolicy
 {
     /**
-     * Owners see every sale; clerks only the ones they rang up.
+     * Only sales of stores the user works in: all of them for owners, their own for clerks.
      */
     public function view(User $user, Sale $sale): bool
     {
-        return $user->can('view-all-sales') || $sale->cashier_id === $user->id;
+        return $user->canAccessStore($sale->store_id) && ($user->can('view-all-sales') || $sale->cashier_id === $user->id);
     }
 }

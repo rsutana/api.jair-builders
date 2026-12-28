@@ -1,9 +1,15 @@
 <?php
 
 use App\Models\Customer;
+use App\Models\Lookups\Permission;
+use App\Models\Lookups\Role;
 use App\Models\Product;
+use App\Models\ProductStock;
+use App\Models\Sale;
+use App\Models\Store;
 use App\Models\StoreSetting;
 use App\Models\User;
+use App\Services\LookupRegistry;
 use App\Services\SettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -53,6 +59,30 @@ function cartLine(Product $product, float|int $qty, float|int $discount = 0): ar
     return ['product_id' => $product->id, 'qty' => $qty, 'discount_pct' => $discount];
 }
 
+/**
+ * The store the migrations create.
+ */
+function mainStore(): Store
+{
+    return Store::query()->orderBy('id')->firstOrFail();
+}
+
+/**
+ * A further store. Owners see it at once, others after `User::factory()->inStores()`.
+ */
+function makeStore(string $name = 'Antipolo', string $code = 'ANT'): Store
+{
+    return Store::factory()->create(['name' => $name, 'code' => $code]);
+}
+
+/**
+ * What a store has of a product now; the first store when none is given.
+ */
+function stockOf(Product $product, ?Store $store = null): ProductStock
+{
+    return $product->stocks()->where('store_id', ($store ?? mainStore())->id)->firstOrFail();
+}
+
 function makeOwner(array $attributes = []): User
 {
     return User::factory()->owner()->create($attributes);
@@ -90,4 +120,28 @@ function actingAsEmployee(array $attributes = []): User
     test()->actingAs($employee);
 
     return $employee;
+}
+
+/**
+ * Someone who runs the back office of these stores only: every permission except seeing all stores.
+ */
+function makeManager(Store ...$stores): User
+{
+    $role = Role::query()->firstOrCreate(['code' => 'manager'], ['name' => 'Manager']);
+    $role->permissions()->sync(Permission::query()->where('code', '!=', 'view-all-stores')->where('code', '!=', 'use-time-clock')->pluck('code'));
+    app(LookupRegistry::class)->forget();
+
+    return User::factory()->inStores(...$stores)->create(['role' => $role->code]);
+}
+
+/**
+ * Ring up a cash sale as this user, in this store.
+ */
+function sellIn(Store $store, User $user, Product $product, float|int $qty): Sale
+{
+    $id = test()->actingAs($user)->postJson('/api/v1/sales', [
+        'store_id' => $store->id, 'customer_id' => Customer::walkIn()->id, 'lines' => [cartLine($product, $qty)], 'payment_method' => 'cash', 'amount_received' => 999999,
+    ])->assertCreated()->json('id');
+
+    return Sale::query()->findOrFail($id);
 }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToStore;
 use App\Models\Lookups\SaleStatus;
 use Carbon\CarbonImmutable;
 use Database\Factories\SaleFactory;
@@ -20,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 class Sale extends Model
 {
     /** @use HasFactory<SaleFactory> */
-    use HasFactory;
+    use BelongsToStore, HasFactory;
 
     /**
      * @var list<string>

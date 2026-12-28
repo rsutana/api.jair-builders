@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Catalog;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Product\ImportProductsRequest;
+use App\Services\CurrentStore;
 use App\Services\ProductImportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,9 +14,9 @@ class ProductImportController extends Controller
 {
     public function __construct(private ProductImportService $importer) {}
 
-    public function store(ImportProductsRequest $request): JsonResponse
+    public function store(ImportProductsRequest $request, CurrentStore $store): JsonResponse
     {
-        return response()->json($this->importer->import($request->user(), $request->file('file')));
+        return response()->json($this->importer->import($request->user(), $store->require(), $request->file('file')));
     }
 
     public function template(Request $request): Response

@@ -22,7 +22,7 @@ it('imports valid rows, skips duplicates and reports row errors', function () {
         ->assertJsonPath('errors.0.row', 4)
         ->assertJsonCount(4, 'errors.0.messages');
 
-    expect(Product::query()->where('sku', 'SCR-010')->sole()->qty_on_hand)->toEqual('40.000');
+    expect(stockOf(Product::query()->where('sku', 'SCR-010')->sole())->qty_on_hand)->toEqual('40.000');
 });
 
 it('serves a template and is owner-only', function () {

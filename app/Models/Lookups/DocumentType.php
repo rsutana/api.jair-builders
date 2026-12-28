@@ -3,10 +3,12 @@
 namespace App\Models\Lookups;
 
 /**
- * Numbered documents. `prefix` and `pad_length` shape the number, e.g. INV-2026-00381.
+ * Numbered documents. `prefix` and `pad_length` shape the number, e.g. INV-MAIN-2026-00381.
+ * `is_per_store`: each store numbers its own, with its code in the number.
  *
  * @property string $prefix
  * @property int $pad_length
+ * @property bool $is_per_store
  */
 class DocumentType extends Lookup
 {
@@ -32,6 +34,8 @@ class DocumentType extends Lookup
 
     public const HELD_SALE = 'HLD';
 
+    public const TRANSFER = 'TRF';
+
     public const EXTRA_FIELDS = [
         'prefix' => ['string', 'max:8', 'regex:/^[A-Z0-9]+$/'],
         'pad_length' => ['integer', 'between:3,10'],
@@ -46,6 +50,7 @@ class DocumentType extends Lookup
     {
         return [
             'pad_length' => 'integer',
+            'is_per_store' => 'boolean',
         ];
     }
 }

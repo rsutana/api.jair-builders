@@ -8,6 +8,7 @@ use App\Models\CustomerPayment;
 use App\Models\Lookups\DocumentType;
 use App\Models\Lookups\SaleStatus;
 use App\Models\Sale;
+use App\Models\Store;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Charge-account figures: what a customer owes, what is late and how much more they may charge.
+ * One limit and one balance for all stores.
  */
 class CustomerAccountService
 {
@@ -135,13 +137,14 @@ class CustomerAccountService
         return $rows;
     }
 
-    public function postPayment(User $user, Customer $customer, float $amount, string $method, ?string $reference): CustomerPayment
+    public function postPayment(User $user, Store $store, Customer $customer, float $amount, string $method, ?string $reference): CustomerPayment
     {
-        return DB::transaction(function () use ($user, $customer, $amount, $method, $reference): CustomerPayment {
+        return DB::transaction(function () use ($user, $store, $customer, $amount, $method, $reference): CustomerPayment {
             $rows = $this->allocate($customer, $amount, lock: true);
 
             $payment = CustomerPayment::query()->create([
-                'number' => $this->numbers->next(DocumentType::PAYMENT),
+                'number' => $this->numbers->next(DocumentType::PAYMENT, $store),
+                'store_id' => $store->id,
                 'customer_id' => $customer->id,
                 'amount' => round($amount, 2),
                 'method' => $method,

@@ -6,17 +6,19 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Stock\IndexMovementRequest;
 use App\Http\Resources\StockMovementResource;
 use App\Models\StockMovement;
+use App\Services\CurrentStore;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class StockMovementController extends Controller
 {
-    public function index(IndexMovementRequest $request): AnonymousResourceCollection
+    public function index(IndexMovementRequest $request, CurrentStore $store): AnonymousResourceCollection
     {
         $search = trim((string) $request->validated('search'));
 
         $movements = StockMovement::query()
-            ->with(['product', 'user'])
+            ->with(['product', 'store', 'user'])
+            ->inStores($store->ids())
             ->when($request->validated('product_id'), fn (Builder $query, int|string $id) => $query->where('product_id', $id))
             ->when($request->validated('type'), fn (Builder $query, string $type) => $query->where('type', $type))
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $inner) => $inner

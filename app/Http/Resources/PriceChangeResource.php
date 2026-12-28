@@ -23,6 +23,7 @@ class PriceChangeResource extends JsonResource
             'new_price' => (float) $this->new_price,
             'old_min_price' => $this->old_min_price !== null ? (float) $this->old_min_price : null,
             'new_min_price' => $this->new_min_price !== null ? (float) $this->new_min_price : null,
+            'store' => $this->whenLoaded('store', fn (): ?array => $this->store ? ['id' => $this->store->id, 'name' => $this->store->name] : null),
             'user' => $this->whenLoaded('user', fn (): array => ['id' => $this->user->id, 'name' => $this->user->name]),
             'created_at' => $this->created_at?->toIso8601String(),
         ];

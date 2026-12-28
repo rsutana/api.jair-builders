@@ -10,6 +10,7 @@ use App\Models\Lookups\StockBucket;
 use App\Models\Lookups\StockMovementType;
 use App\Models\Product;
 use App\Models\StockAdjustment;
+use App\Models\Store;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -21,13 +22,12 @@ class StockAdjustmentService
     ) {}
 
     /**
-     * Post a counted quantity or a ± change to sellable stock (ADJ-…).
+     * Post a counted quantity or a ± change to a store's sellable stock (ADJ-…).
      */
-    public function adjust(User $user, Product $product, string $mode, float $qty, string $reason, ?string $note = null): StockAdjustment
+    public function adjust(User $user, Store $store, Product $product, string $mode, float $qty, string $reason, ?string $note = null): StockAdjustment
     {
-        return DB::transaction(function () use ($user, $product, $mode, $qty, $reason, $note): StockAdjustment {
-            $locked = Product::query()->lockForUpdate()->findOrFail($product->id);
-            $before = (float) $locked->qty_on_hand;
+        return DB::transaction(function () use ($user, $store, $product, $mode, $qty, $reason, $note): StockAdjustment {
+            $before = (float) $this->stock->lock($product, $store)->qty_on_hand;
             $change = $mode === AdjustmentMode::COUNT ? round($qty - $before, 3) : round($qty, 3);
             $after = round($before + $change, 3);
 
@@ -39,13 +39,14 @@ class StockAdjustmentService
                 throw new BusinessRuleException('Stock can’t go below 0.', ['qty' => ['Stock can’t go below 0.']]);
             }
 
-            if (! $locked->is_decimal_qty && floor($qty) !== $qty) {
-                throw new BusinessRuleException("{$locked->name} is counted in whole {$locked->unit}s.", ['qty' => ['Whole numbers only.']]);
+            if (! $product->is_decimal_qty && floor($qty) !== $qty) {
+                throw new BusinessRuleException("{$product->name} is counted in whole {$product->unit}s.", ['qty' => ['Whole numbers only.']]);
             }
 
             $adjustment = StockAdjustment::query()->create([
-                'number' => $this->numbers->next(DocumentType::ADJUSTMENT),
-                'product_id' => $locked->id,
+                'number' => $this->numbers->next(DocumentType::ADJUSTMENT, $store),
+                'store_id' => $store->id,
+                'product_id' => $product->id,
                 'mode' => $mode,
                 'counted_qty' => $mode === AdjustmentMode::COUNT ? $qty : null,
                 'qty_before' => $before,
@@ -57,7 +58,7 @@ class StockAdjustmentService
             ]);
 
             $this->stock->move(
-                $locked, StockMovementType::ADJUSTMENT, StockBucket::SELLABLE, $change, $user,
+                $product, $store, StockMovementType::ADJUSTMENT, StockBucket::SELLABLE, $change, $user,
                 $adjustment, $adjustment->number, trim(AdjustmentReason::label($reason).($note ? ' · '.$note : '')),
             );
 
@@ -68,14 +69,14 @@ class StockAdjustmentService
     /**
      * Damaged units that passed inspection go back to sellable stock.
      */
-    public function restoreDamaged(User $user, Product $product, ?float $qty = null): string
+    public function restoreDamaged(User $user, Store $store, Product $product, ?float $qty = null): string
     {
-        return DB::transaction(function () use ($user, $product, $qty): string {
-            $amount = $this->damagedAmount($product, $qty);
-            $number = $this->numbers->next(DocumentType::ADJUSTMENT);
+        return DB::transaction(function () use ($user, $store, $product, $qty): string {
+            $amount = $this->damagedAmount($store, $product, $qty);
+            $number = $this->numbers->next(DocumentType::ADJUSTMENT, $store);
 
-            $this->stock->move($product, StockMovementType::DAMAGED_RESTORE, StockBucket::DAMAGED, -$amount, $user, referenceNumber: $number, note: 'Passed inspection');
-            $this->stock->move($product, StockMovementType::DAMAGED_RESTORE, StockBucket::SELLABLE, $amount, $user, referenceNumber: $number, note: 'Passed inspection');
+            $this->stock->move($product, $store, StockMovementType::DAMAGED_RESTORE, StockBucket::DAMAGED, -$amount, $user, referenceNumber: $number, note: 'Passed inspection');
+            $this->stock->move($product, $store, StockMovementType::DAMAGED_RESTORE, StockBucket::SELLABLE, $amount, $user, referenceNumber: $number, note: 'Passed inspection');
 
             return $number;
         });
@@ -84,21 +85,21 @@ class StockAdjustmentService
     /**
      * Damaged units are written off at average cost and leave the books.
      */
-    public function writeOffDamaged(User $user, Product $product, ?float $qty = null): string
+    public function writeOffDamaged(User $user, Store $store, Product $product, ?float $qty = null): string
     {
-        return DB::transaction(function () use ($user, $product, $qty): string {
-            $amount = $this->damagedAmount($product, $qty);
-            $number = $this->numbers->next(DocumentType::ADJUSTMENT);
+        return DB::transaction(function () use ($user, $store, $product, $qty): string {
+            $amount = $this->damagedAmount($store, $product, $qty);
+            $number = $this->numbers->next(DocumentType::ADJUSTMENT, $store);
 
-            $this->stock->move($product, StockMovementType::WRITE_OFF, StockBucket::DAMAGED, -$amount, $user, referenceNumber: $number, note: 'Written off · damaged');
+            $this->stock->move($product, $store, StockMovementType::WRITE_OFF, StockBucket::DAMAGED, -$amount, $user, referenceNumber: $number, note: 'Written off · damaged');
 
             return $number;
         });
     }
 
-    private function damagedAmount(Product $product, ?float $qty): float
+    private function damagedAmount(Store $store, Product $product, ?float $qty): float
     {
-        $damaged = (float) Product::query()->whereKey($product->id)->value('qty_damaged');
+        $damaged = (float) $this->stock->lock($product, $store)->qty_damaged;
         $amount = $qty ?? $damaged;
 
         if ($amount <= 0 || $amount > $damaged + 0.0005) {

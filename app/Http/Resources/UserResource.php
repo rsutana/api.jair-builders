@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Lookups\Role;
+use App\Models\Store;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -38,6 +39,16 @@ class UserResource extends JsonResource
             'emergency_contact_name' => $this->when($managesUsers, fn (): ?string => $this->emergency_contact_name),
             'emergency_contact_mobile' => $this->when($managesUsers, fn (): ?string => $this->emergency_contact_mobile),
             'notes' => $this->when($managesUsers, fn (): ?string => $this->notes),
+            'store_ids' => $this->whenLoaded('stores', fn (): array => $this->stores->pluck('id')->sort()->values()->all()),
+            // The stores the signed-in user can pick, closed ones included for their history.
+            'stores' => $this->when($request->user()?->is($this->resource) ?? false, fn (): array => Store::query()
+                ->whereIn('id', $this->resource->accessibleStoreIds())
+                ->orderByDesc('is_active')
+                ->orderBy('id')
+                ->get(['id', 'code', 'name', 'is_active'])
+                ->toArray()),
+            // Also true for someone who works in one of them: transfers go to the others.
+            'has_several_stores' => $this->when($request->user()?->is($this->resource) ?? false, fn (): bool => Store::query()->count() > 1),
             'permissions' => $this->when($request->user()?->is($this->resource), fn (): array => $this->permissions()),
         ];
     }

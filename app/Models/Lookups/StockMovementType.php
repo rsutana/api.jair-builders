@@ -25,5 +25,13 @@ class StockMovementType extends Lookup
 
     public const WRITE_OFF = 'write_off';
 
+    public const TRANSFER_OUT = 'transfer_out';
+
+    public const TRANSFER_IN = 'transfer_in';
+
+    public const TRANSFER_IN_DAMAGED = 'transfer_in_damaged';
+
+    public const TRANSFER_CANCELLED = 'transfer_cancelled';
+
     protected $table = 'stock_movement_types';
 }

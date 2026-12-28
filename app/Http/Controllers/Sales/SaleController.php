@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Sale\IndexSaleRequest;
 use App\Http\Requests\Sale\StoreSaleRequest;
 use App\Http\Resources\SaleResource;
+use App\Models\Product;
 use App\Models\Sale;
+use App\Services\CurrentStore;
 use App\Services\SaleService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,7 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class SaleController extends Controller
 {
-    public function __construct(private SaleService $sales) {}
+    public function __construct(private SaleService $sales, private CurrentStore $store) {}
 
     public function index(IndexSaleRequest $request): AnonymousResourceCollection
     {
@@ -26,7 +28,8 @@ class SaleController extends Controller
         $period = $request->validated('period') ?? 'today';
 
         $sales = Sale::query()
-            ->with(['customer', 'cashier'])
+            ->with(['customer', 'cashier', 'store'])
+            ->inStores($this->store->ids())
             ->withCount('returns')
             ->unless($request->user()->can('view-all-sales'), fn (Builder $query) => $query->where('cashier_id', $request->user()->id))
             ->when($search !== '', fn (Builder $query) => $query->where('number', 'like', "%{$search}%"))
@@ -59,7 +62,7 @@ class SaleController extends Controller
 
     public function store(StoreSaleRequest $request): JsonResponse
     {
-        $sale = $this->sales->complete($request->user(), $request->saleData(), $request->idempotencyKey());
+        $sale = $this->sales->complete($request->user(), $this->store->require(), $request->saleData(), $request->idempotencyKey());
 
         return (new SaleResource($this->loadDetail($sale)))
             ->response()
@@ -68,9 +71,12 @@ class SaleController extends Controller
 
     private function loadDetail(Sale $sale): Sale
     {
-        return $sale->load([
-            'customer', 'cashier', 'voider', 'lines.product',
+        $sale->load([
+            'customer', 'cashier', 'store', 'voider', 'lines.product',
             'returns' => fn ($query) => $query->with(['user', 'lines.product', 'authorizations.authorizer'])->latest('id'),
         ])->loadCount('returns');
+        Product::loadStock($sale->lines->pluck('product'), [$sale->store_id]);
+
+        return $sale;
     }
 }

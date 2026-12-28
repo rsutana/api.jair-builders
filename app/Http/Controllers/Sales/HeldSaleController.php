@@ -7,6 +7,9 @@ use App\Http\Requests\HeldSale\StoreHeldSaleRequest;
 use App\Http\Resources\HeldSaleResource;
 use App\Models\Customer;
 use App\Models\HeldSale;
+use App\Models\HeldSaleLine;
+use App\Models\Product;
+use App\Services\CurrentStore;
 use App\Services\HeldSaleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,22 +18,22 @@ use Illuminate\Http\Response;
 
 class HeldSaleController extends Controller
 {
-    public function __construct(private HeldSaleService $held) {}
+    public function __construct(private HeldSaleService $held, private CurrentStore $store) {}
 
     public function index(Request $request): AnonymousResourceCollection
     {
         abort_unless($request->user()->can('use-pos'), 403);
 
-        return HeldSaleResource::collection(
-            HeldSale::query()->whereNull('released_at')->with(['customer', 'user', 'lines.product'])->latest('id')->get()
-        );
+        return HeldSaleResource::collection($this->withStock(
+            ...HeldSale::query()->inStores($this->store->ids())->whereNull('released_at')->latest('id')->get()->all()
+        ));
     }
 
     public function store(StoreHeldSaleRequest $request): JsonResponse
     {
-        $held = $this->held->hold($request->user(), Customer::query()->findOrFail((int) $request->validated('customer_id')), $request->cartLines());
+        $held = $this->held->hold($request->user(), $this->store->require(), Customer::query()->findOrFail((int) $request->validated('customer_id')), $request->cartLines());
 
-        return (new HeldSaleResource($held->load(['customer', 'user', 'lines.product'])))
+        return (new HeldSaleResource($this->withStock($held)[0]))
             ->response()
             ->setStatusCode(201);
     }
@@ -45,7 +48,7 @@ class HeldSaleController extends Controller
 
         $held = $this->held->release($heldSale);
 
-        return new HeldSaleResource($held->load(['customer', 'user', 'lines.product']));
+        return new HeldSaleResource($this->withStock($held)[0]);
     }
 
     public function destroy(Request $request, HeldSale $heldSale): Response
@@ -55,5 +58,22 @@ class HeldSaleController extends Controller
         $this->held->release($heldSale);
 
         return response()->noContent();
+    }
+
+    /**
+     * With prices and stock of the store that holds the cart, so the POS can go on with it.
+     *
+     * @return list<HeldSale>
+     */
+    private function withStock(HeldSale ...$held): array
+    {
+        $held = array_values($held);
+
+        foreach ($held as $sale) {
+            $sale->load(['customer', 'user', 'lines.product.stocks.store']);
+            Product::loadStock($sale->lines->map(fn (HeldSaleLine $line): Product => $line->product), [$sale->store_id]);
+        }
+
+        return $held;
     }
 }

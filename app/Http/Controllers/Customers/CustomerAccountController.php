@@ -8,12 +8,13 @@ use App\Http\Requests\Customer\UpdateCreditRequest;
 use App\Http\Resources\CustomerDetailResource;
 use App\Http\Resources\CustomerPaymentResource;
 use App\Models\Customer;
+use App\Services\CurrentStore;
 use App\Services\CustomerAccountService;
 use Illuminate\Http\JsonResponse;
 
 class CustomerAccountController extends Controller
 {
-    public function __construct(private CustomerAccountService $accounts) {}
+    public function __construct(private CustomerAccountService $accounts, private CurrentStore $store) {}
 
     public function credit(UpdateCreditRequest $request, Customer $customer): CustomerDetailResource
     {
@@ -39,7 +40,7 @@ class CustomerAccountController extends Controller
         }
 
         $payment = $this->accounts->postPayment(
-            $request->user(), $customer, $amount,
+            $request->user(), $this->store->require(), $customer, $amount,
             (string) $request->validated('method'),
             $request->validated('reference'),
         );

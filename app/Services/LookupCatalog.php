@@ -21,6 +21,7 @@ use App\Models\Lookups\StockBucket;
 use App\Models\Lookups\StockMovementType;
 use App\Models\Lookups\TimeEntryType;
 use App\Models\Lookups\TimePunchType;
+use App\Models\Lookups\TransferStatus;
 use App\Models\Lookups\Unit;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -51,6 +52,7 @@ class LookupCatalog
         'sale-statuses' => SaleStatus::class,
         'stock-buckets' => StockBucket::class,
         'stock-movement-types' => StockMovementType::class,
+        'transfer-statuses' => TransferStatus::class,
         'time-punch-types' => TimePunchType::class,
         'time-entry-types' => TimeEntryType::class,
         'roles' => Role::class,
