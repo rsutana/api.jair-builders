@@ -57,6 +57,16 @@ class StockTransferLine extends Model
     }
 
     /**
+     * The lines `missingQty()` is more than nothing for.
+     *
+     * @param  Builder<StockTransferLine>  $query
+     */
+    public function scopeMissing(Builder $query): void
+    {
+        $query->whereRaw('ROUND(qty_sent - qty_received - qty_damaged, 3) > 0');
+    }
+
+    /**
      * Sent but not found at the other store. Only means something once received.
      */
     public function missingQty(): float

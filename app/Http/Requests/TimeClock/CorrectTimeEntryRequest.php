@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\TimeClock;
 
-use App\Models\TimeEntry;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -13,11 +12,7 @@ class CorrectTimeEntryRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        $entry = $this->route('entry');
-
-        return $this->user()->can('manage-time-records')
-            && $entry instanceof TimeEntry
-            && $this->user()->canAccessStore((int) $entry->shift?->store_id);
+        return $this->user()->can('correct', $this->route('entry'));
     }
 
     /**

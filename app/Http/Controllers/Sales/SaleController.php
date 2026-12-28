@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Sales;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Sale\IndexSaleRequest;
 use App\Http\Requests\Sale\StoreSaleRequest;
+use App\Http\Resources\SaleListResource;
 use App\Http\Resources\SaleResource;
 use App\Models\Product;
 use App\Models\Sale;
@@ -28,9 +29,8 @@ class SaleController extends Controller
         $period = $request->validated('period') ?? 'today';
 
         $sales = Sale::query()
-            ->with(['customer', 'cashier', 'store'])
+            ->with(['customer:id,name', 'cashier:id,name', 'store:id,name'])
             ->inStores($this->store->ids())
-            ->withCount('returns')
             ->unless($request->user()->can('view-all-sales'), fn (Builder $query) => $query->where('cashier_id', $request->user()->id))
             ->when($search !== '', fn (Builder $query) => $query->where('number', 'like', "%{$search}%"))
             ->when($search === '', fn (Builder $query) => match ($period) {
@@ -50,7 +50,7 @@ class SaleController extends Controller
             ->paginate((int) ($request->validated('per_page') ?? 50))
             ->withQueryString();
 
-        return SaleResource::collection($sales);
+        return SaleListResource::collection($sales);
     }
 
     public function show(Request $request, Sale $sale): SaleResource

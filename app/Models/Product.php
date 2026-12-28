@@ -38,6 +38,14 @@ class Product extends Model
     /** Value at average cost; negative on hand counts as nothing. Needs `withStockIn()`. */
     public const STOCK_VALUE_SQL = 'COALESCE(qty_valued, 0) * COALESCE(average_cost, 0)';
 
+    /** What the stock level filters mean, for the filters and their counts. Needs `withStockIn()`. */
+    public const LEVEL_SQL = [
+        'low' => 'average_cost IS NOT NULL AND low_stores > 0',
+        'out' => 'average_cost IS NOT NULL AND out_stores > 0',
+        'nocost' => 'average_cost IS NULL',
+        'damaged' => 'qty_damaged > 0',
+    ];
+
     private const MAX_RANKED = 100;
 
     /** Added up when several stores are asked for. */
@@ -182,6 +190,30 @@ class Product extends Model
             'store_wholesale_price' => $prices?->wholesalePrice,
             'store_wholesale_min_qty' => $prices?->wholesaleMinQty,
         ])->syncOriginalAttributes(self::STOCK_COLUMNS);
+    }
+
+    /**
+     * Per unit, at what the asked store charges. Null until something was received.
+     */
+    public function grossProfit(): ?float
+    {
+        return $this->average_cost !== null ? round($this->prices()->price - (float) $this->average_cost, 2) : null;
+    }
+
+    public function marginPct(): ?float
+    {
+        $profit = $this->grossProfit();
+        $price = $this->prices()->price;
+
+        return $profit !== null && $price > 0 ? round($profit / $price * 100, 1) : null;
+    }
+
+    /**
+     * At average cost; negative on hand counts as nothing.
+     */
+    public function stockValue(): float
+    {
+        return round((float) $this->qty_valued * (float) $this->average_cost, 2);
     }
 
     public function hasStockLoaded(): bool
@@ -334,7 +366,7 @@ class Product extends Model
      */
     public function scopeLowStock(Builder $query): void
     {
-        $query->whereNotNull('average_cost')->where('low_stores', '>', 0);
+        $query->whereRaw(self::LEVEL_SQL['low']);
     }
 
     /**
@@ -342,7 +374,7 @@ class Product extends Model
      */
     public function scopeOutOfStock(Builder $query): void
     {
-        $query->whereNotNull('average_cost')->where('out_stores', '>', 0);
+        $query->whereRaw(self::LEVEL_SQL['out']);
     }
 
     /**
@@ -350,6 +382,14 @@ class Product extends Model
      */
     public function scopeWithoutCost(Builder $query): void
     {
-        $query->whereNull('average_cost');
+        $query->whereRaw(self::LEVEL_SQL['nocost']);
+    }
+
+    /**
+     * @param  Builder<Product>  $query
+     */
+    public function scopeDamaged(Builder $query): void
+    {
+        $query->whereRaw(self::LEVEL_SQL['damaged']);
     }
 }

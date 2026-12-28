@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Sales;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\HeldSale\StoreHeldSaleRequest;
+use App\Http\Resources\HeldSaleListResource;
 use App\Http\Resources\HeldSaleResource;
 use App\Models\Customer;
 use App\Models\HeldSale;
@@ -24,16 +25,22 @@ class HeldSaleController extends Controller
     {
         abort_unless($request->user()->can('use-pos'), 403);
 
-        return HeldSaleResource::collection($this->withStock(
-            ...HeldSale::query()->inStores($this->store->ids())->whereNull('released_at')->latest('id')->get()->all()
-        ));
+        $held = HeldSale::query()->inStores($this->store->ids())->whereNull('released_at')->latest('id')->get();
+
+        // Store by store: a product is one shared object, with the prices of one store.
+        foreach ($held->groupBy('store_id') as $storeId => $sales) {
+            $sales->load(['customer:id,name', 'user:id,name', 'lines.product']);
+            Product::loadStock($sales->flatMap(fn (HeldSale $sale) => $sale->lines->pluck('product')), [(int) $storeId]);
+        }
+
+        return HeldSaleListResource::collection($held);
     }
 
     public function store(StoreHeldSaleRequest $request): JsonResponse
     {
         $held = $this->held->hold($request->user(), $this->store->require(), Customer::query()->findOrFail((int) $request->validated('customer_id')), $request->cartLines());
 
-        return (new HeldSaleResource($this->withStock($held)[0]))
+        return (new HeldSaleResource($this->withStock($held)))
             ->response()
             ->setStatusCode(201);
     }
@@ -48,7 +55,7 @@ class HeldSaleController extends Controller
 
         $held = $this->held->release($heldSale);
 
-        return new HeldSaleResource($this->withStock($held)[0]);
+        return new HeldSaleResource($this->withStock($held));
     }
 
     public function destroy(Request $request, HeldSale $heldSale): Response
@@ -62,17 +69,11 @@ class HeldSaleController extends Controller
 
     /**
      * With prices and stock of the store that holds the cart, so the POS can go on with it.
-     *
-     * @return list<HeldSale>
      */
-    private function withStock(HeldSale ...$held): array
+    private function withStock(HeldSale $held): HeldSale
     {
-        $held = array_values($held);
-
-        foreach ($held as $sale) {
-            $sale->load(['customer', 'user', 'lines.product.stocks.store']);
-            Product::loadStock($sale->lines->map(fn (HeldSaleLine $line): Product => $line->product), [$sale->store_id]);
-        }
+        $held->load(['customer', 'user', 'lines.product' => ['category:id,name,icon', 'brand:id,name', 'stocks.store']]);
+        Product::loadStock($held->lines->map(fn (HeldSaleLine $line): Product => $line->product), [$held->store_id]);
 
         return $held;
     }

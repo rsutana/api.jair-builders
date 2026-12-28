@@ -7,6 +7,7 @@ use App\Http\Requests\Transfer\CancelTransferRequest;
 use App\Http\Requests\Transfer\IndexTransferRequest;
 use App\Http\Requests\Transfer\ReceiveTransferRequest;
 use App\Http\Requests\Transfer\SendTransferRequest;
+use App\Http\Resources\StockTransferListResource;
 use App\Http\Resources\StockTransferResource;
 use App\Models\Lookups\TransferStatus;
 use App\Models\StockTransfer;
@@ -31,7 +32,9 @@ class StockTransferController extends Controller
     {
         $search = trim((string) $request->validated('search'));
         $transfers = $this->filtered($request->validated('filter') ?? 'incoming')
-            ->with(self::DETAILS)
+            ->with(['fromStore:id,name', 'toStore:id,name', 'sender:id,name'])
+            ->withCount('lines')
+            ->withExists('missingLines as has_missing_lines')
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $either) => $either
                 ->where('number', 'like', "%{$search}%")
                 ->orWhereHas('lines.product', fn (Builder $product) => $product->search($search))))
@@ -39,7 +42,7 @@ class StockTransferController extends Controller
             ->paginate((int) ($request->validated('per_page') ?? 50))
             ->withQueryString();
 
-        return StockTransferResource::collection($transfers)->additional(['meta' => ['counts' => [
+        return StockTransferListResource::collection($transfers)->additional(['meta' => ['counts' => [
             'incoming' => $this->filtered('incoming')->count(),
             'sent' => $this->filtered('sent')->count(),
         ]]]);

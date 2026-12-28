@@ -29,7 +29,6 @@ it('shows balances and counts to the owner and puts walk-in first', function () 
     $this->getJson('/api/v1/customers')
         ->assertJsonPath('data.0.is_system', true)
         ->assertJsonPath('data.1.balance', 19200)
-        ->assertJsonPath('data.1.overdue', 19200)
         ->assertJsonPath('data.1.status', 'on_hold')
         ->assertJsonPath('meta.counts.overdue', 1);
 });

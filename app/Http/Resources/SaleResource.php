@@ -25,13 +25,7 @@ class SaleResource extends JsonResource
             'id' => $this->id,
             'number' => $this->number,
             'status' => $this->status,
-            'display_status' => match (true) {
-                $this->isVoided() => 'voided',
-                $returned && (float) $this->returned_total + 0.01 >= (float) $this->total => 'returned',
-                $returned => 'partly_returned',
-                PaymentMethod::option($this->payment_method)->isCharge() && (float) $this->balance_due > 0 => 'on_account',
-                default => 'paid',
-            },
+            'display_status' => $this->resource->displayStatus(),
             // With what its receipt prints; empty fields are the company's.
             'store' => $this->whenLoaded('store', fn (): array => $this->store->only(['id', 'code', 'name', 'address', 'phone', 'tin', 'receipt_footer'])),
             'customer' => $this->whenLoaded('customer', fn (): array => ['id' => $this->customer->id, 'name' => $this->customer->name, 'is_system' => $this->customer->is_system]),

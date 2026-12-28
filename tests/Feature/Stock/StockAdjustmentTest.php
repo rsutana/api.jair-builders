@@ -68,7 +68,7 @@ it('lists the movement ledger newest first with filters', function () {
     $this->getJson('/api/v1/stock/movements')
         ->assertOk()
         ->assertJsonCount(2, 'data')
-        ->assertJsonPath('data.0.product.id', $other->id)
+        ->assertJsonPath('data.0.product.name', $other->name)
         ->assertJsonPath('data.0.type_label', 'Adjustment')
         ->assertJsonPath('data.0.user.name', 'Ana Reyes');
 

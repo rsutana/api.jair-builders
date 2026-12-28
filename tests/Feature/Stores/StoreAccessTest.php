@@ -47,7 +47,9 @@ it('shows a user only the stores they work in', function () {
     $this->getJson("/api/v1/sales/{$branchSale->id}")->assertOk();
     $this->getJson("/api/v1/sales/{$mainSale->id}")->assertForbidden();
     $this->postJson("/api/v1/sales/{$mainSale->id}/void", ['reason' => 'Wrong item'])->assertForbidden();
-    $this->getJson('/api/v1/products')->assertOk()->assertJsonPath('data.0.qty_on_hand', 9)->assertJsonPath('data.0.stores.0.qty_available', 99)->assertJsonMissingPath('data.0.stores.0.qty_on_hand');
+    $this->getJson("/api/v1/products/{$this->cement->id}")->assertOk()->assertJsonPath('qty_on_hand', 9)->assertJsonPath('stores.0.qty_available', 99)->assertJsonMissingPath('stores.0.qty_on_hand');
+    $this->getJson('/api/v1/products?view=stock')->assertOk()->assertJsonPath('data.0.qty_on_hand', 9)->assertJsonPath('data.0.stores.*.name', ['Antipolo']);
+    $this->getJson('/api/v1/products?view=pos')->assertOk()->assertJsonPath('data.0.stores.*.qty_available', [99, 9]);
     $this->getJson('/api/v1/me')->assertOk()->assertJsonCount(1, 'stores')->assertJsonPath('stores.0.code', 'ANT');
 });
 
@@ -82,6 +84,7 @@ it('keeps time records of other stores out of reach', function () {
     $this->actingAs(makeManager($this->branch));
 
     $this->getJson('/api/v1/time-records')->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson("/api/v1/time-records/{$entry->id}")->assertForbidden();
     $this->patchJson("/api/v1/time-records/{$entry->id}", ['started_at' => $shift->started_at->addHour()->format('Y-m-d\TH:i'), 'reason' => 'Late'])->assertForbidden();
 });
 
@@ -98,7 +101,7 @@ it('takes a PIN approval only in the store it was given for', function () {
 it('counts a product as low when one store is, although the others have plenty', function () {
     stockOf($this->cement, $this->branch)->update(['reorder_level' => 15]);
 
-    $this->actingAs($this->owner)->getJson('/api/v1/products')->assertOk()
+    $this->actingAs($this->owner)->getJson('/api/v1/products?view=stock')->assertOk()
         ->assertJsonPath('data.0.qty_on_hand', 110)->assertJsonPath('data.0.stock_status', 'low')->assertJsonPath('meta.counts.low', 1);
     $this->getJson("/api/v1/products?store_id={$this->main->id}")->assertJsonPath('data.0.stock_status', 'in_stock')->assertJsonPath('meta.counts.low', 0);
 });

@@ -23,14 +23,21 @@ class TimeRecordController extends Controller
     /**
      * @var list<string>
      */
-    private const DETAILS = ['shift.store', 'user', 'corrector', 'startPunch', 'endPunch'];
+    private const LISTED = ['shift.store', 'user', 'corrector'];
+
+    /**
+     * Where, with which phone and from which address was tapped: only for the entry that is opened.
+     *
+     * @var list<string>
+     */
+    private const DETAILS = [...self::LISTED, 'startPunch', 'endPunch'];
 
     public function __construct(private TimeClockService $clock, private CurrentStore $store) {}
 
     public function index(IndexTimeRecordRequest $request): AnonymousResourceCollection
     {
         $entries = $this->clock->entries($request->period(), $request->employeeId(), $this->storeIds(), $request->boolean('is_missing'))
-            ->with(self::DETAILS)
+            ->with(self::LISTED)
             ->paginate($request->perPage())
             ->withQueryString();
 
@@ -55,6 +62,13 @@ class TimeRecordController extends Controller
                 ...Arr::except($day, 'user'),
             ]),
         ]);
+    }
+
+    public function show(TimeEntry $entry): TimeEntryResource
+    {
+        Gate::authorize('view', $entry);
+
+        return new TimeEntryResource($entry->load(self::DETAILS));
     }
 
     public function update(CorrectTimeEntryRequest $request, TimeEntry $entry): TimeEntryResource

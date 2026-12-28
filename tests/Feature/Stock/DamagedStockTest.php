@@ -35,7 +35,10 @@ it('refuses to move more than is in damaged', function () {
 it('lists products with damaged units through the product filter', function () {
     Product::factory()->create();
 
-    $this->getJson('/api/v1/products?filter=damaged')
+    $this->getJson('/api/v1/products?view=stock&filter=damaged')
         ->assertJsonCount(1, 'data')
-        ->assertJsonPath('data.0.damaged_value', 1040);
+        ->assertJsonPath('data.0.id', $this->paint->id)
+        ->assertJsonPath('data.0.qty_damaged', 2)
+        ->assertJsonPath('data.0.stores.0.qty_damaged', 2)
+        ->assertJsonPath('data.0.average_cost', 520);
 });

@@ -47,6 +47,14 @@ class HeldSale extends Model
     }
 
     /**
+     * At today's prices; the counter quotes it again when it is resumed. Needs the products with the stock of its store.
+     */
+    public function estimatedTotal(): float
+    {
+        return round($this->lines->sum(fn (HeldSaleLine $line): float => (float) $line->qty * $line->product->prices()->forQty((float) $line->qty) * (1 - (float) $line->discount_pct / 100)), 2);
+    }
+
+    /**
      * @return HasMany<HeldSaleLine, $this>
      */
     public function lines(): HasMany

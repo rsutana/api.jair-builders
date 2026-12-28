@@ -23,9 +23,8 @@ class ProductResource extends JsonResource
     public function toArray(Request $request): array
     {
         $selling = $this->resource->prices();
-        $price = $selling->price;
         $cost = $this->average_cost !== null ? (float) $this->average_cost : null;
-        $profit = $cost !== null ? round($price - $cost, 2) : null;
+        $profit = $this->resource->grossProfit();
 
         $data = [
             'id' => $this->id,
@@ -64,9 +63,9 @@ class ProductResource extends JsonResource
             ...$data,
             'average_cost' => $cost,
             'gross_profit' => $profit,
-            'margin_pct' => $profit !== null && $price > 0 ? round($profit / $price * 100, 1) : null,
+            'margin_pct' => $this->resource->marginPct(),
             'markup_pct' => $profit !== null && $cost > 0 ? round($profit / $cost * 100, 1) : null,
-            'stock_value' => round((float) $this->qty_valued * ($cost ?? 0), 2),
+            'stock_value' => $this->resource->stockValue(),
             'damaged_value' => round((float) $this->qty_damaged * ($cost ?? 0), 2),
         ];
     }

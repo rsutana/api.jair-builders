@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\User\SetPinRequest;
 use App\Http\Requests\User\StoreUserRequest;
 use App\Http\Requests\User\UpdateUserRequest;
+use App\Http\Resources\UserListResource;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\UserService;
@@ -22,7 +23,14 @@ class UserController extends Controller
     {
         abort_unless($request->user()->can('manage-users'), 403);
 
-        return UserResource::collection(User::query()->with('stores')->orderByDesc('is_active')->orderBy('role')->orderBy('name')->get());
+        return UserListResource::collection(User::query()->with('stores:id')->orderByDesc('is_active')->orderBy('role')->orderBy('name')->get());
+    }
+
+    public function show(Request $request, User $user): UserResource
+    {
+        abort_unless($request->user()->can('manage-users'), 403);
+
+        return new UserResource($user->load('stores'));
     }
 
     /**

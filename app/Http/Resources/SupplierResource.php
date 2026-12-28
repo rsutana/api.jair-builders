@@ -19,11 +19,6 @@ class SupplierResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
-            'contact_person' => $this->contact_person,
-            'phone' => $this->phone,
-            'email' => $this->email,
-            'address' => $this->address,
-            'is_active' => $this->is_active,
         ];
     }
 }

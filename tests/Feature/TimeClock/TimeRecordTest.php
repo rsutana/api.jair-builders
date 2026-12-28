@@ -33,17 +33,24 @@ beforeEach(function () {
     $this->travelTo('2026-12-22 18:00:00');
 });
 
-it('lists everyone with the details of each tap', function () {
+it('lists everyone, and shows where and how was tapped only for the entry that is opened', function () {
     TimeShift::factory()->for(makeEmployee(['name' => 'Ben Aquino']))->worked('2026-12-21 08:00:00', '2026-12-21 10:00:00')->create();
 
     $this->getJson('/api/v1/time-records')
         ->assertOk()
         ->assertJsonPath('data.*.employee.name', ['Ben Aquino', 'Rey Mendoza', 'Rey Mendoza', 'Rey Mendoza'])
-        ->assertJsonPath('data.1.end_punch.ip_address', '203.0.113.9')
-        ->assertJsonPath('data.1.end_punch.device_model', 'SM-A546E')
-        ->assertJsonPath('data.1.end_punch.latitude', 14.5995)
+        ->assertJsonMissingPath('data.1.start_punch')
+        ->assertJsonMissingPath('data.1.end_punch')
+        ->assertDontSee('203.0.113.9')
         ->assertJsonPath('meta.total_hours', 10.5)
         ->assertJsonPath('meta.employees.*.name', ['Ben Aquino', 'Rey Mendoza']);
+
+    $this->getJson("/api/v1/time-records/{$this->morning->id}")
+        ->assertOk()
+        ->assertJsonPath('employee.name', 'Rey Mendoza')
+        ->assertJsonPath('end_punch.ip_address', '203.0.113.9')
+        ->assertJsonPath('end_punch.device_model', 'SM-A546E')
+        ->assertJsonPath('end_punch.latitude', 14.5995);
 });
 
 it('filters by employee and by missing time out', function () {
@@ -145,6 +152,7 @@ it('is for people who manage time records', function (Closure $actAs) {
 
     $this->getJson('/api/v1/time-records')->assertForbidden();
     $this->getJson('/api/v1/time-records/today')->assertForbidden();
+    $this->getJson("/api/v1/time-records/{$this->afternoon->id}")->assertForbidden();
     $this->patchJson("/api/v1/time-records/{$this->afternoon->id}", ['ended_at' => '2026-12-21T18:00', 'reason' => 'x'])->assertForbidden();
 })->with([
     'clerk' => fn () => actingAsClerk(),

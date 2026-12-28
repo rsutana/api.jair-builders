@@ -59,6 +59,14 @@ class PurchaseOrder extends Model
     }
 
     /**
+     * Damaged units have arrived too. Null when nothing was ordered.
+     */
+    public static function receivedPct(float $ordered, float $arrived): ?int
+    {
+        return $ordered > 0 ? (int) round($arrived / $ordered * 100) : null;
+    }
+
+    /**
      * @return HasMany<GoodsReceipt, $this>
      */
     public function receipts(): HasMany

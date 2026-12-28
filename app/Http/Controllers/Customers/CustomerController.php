@@ -7,6 +7,7 @@ use App\Http\Requests\Customer\IndexCustomerRequest;
 use App\Http\Requests\Customer\StoreCustomerRequest;
 use App\Http\Requests\Customer\UpdateCustomerRequest;
 use App\Http\Resources\CustomerDetailResource;
+use App\Http\Resources\CustomerListResource;
 use App\Http\Resources\CustomerResource;
 use App\Models\Customer;
 use App\Models\CustomerPayment;
@@ -46,7 +47,7 @@ class CustomerController extends Controller
             default => true,
         })->values();
 
-        return CustomerResource::collection($filtered)->additional(['meta' => [
+        return CustomerListResource::collection($filtered)->additional(['meta' => [
             'counts' => [
                 'all' => $customers->count(),
                 'credit' => $customers->filter(fn (Customer $c): bool => (float) $c->credit_limit > 0)->count(),

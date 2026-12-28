@@ -100,6 +100,7 @@ For the people who own, run and develop Jair Builders IMS. Checked on 2026-12-28
 ## Keep it this way
 
 - New route: permission in the request class, store check for records of a store, a test for who is refused.
+- New list: only the fields its table shows. Notes and emergency contacts of a user (`GET /users/{user}`, `manage-users`) and the location, phone and IP address of a punch (`GET /time-records/{entry}`, `TimeEntryPolicy`: `manage-time-records` and a store the user may open) are sent only for the record that is opened.
 - New report with costs: `needs_cost` in `ReportService::LIBRARY`.
 - New file for download: through `CsvWriter`.
 - New secret column: `ExportStoreData::SECRET_COLUMNS`.

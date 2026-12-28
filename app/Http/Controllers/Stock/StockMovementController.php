@@ -17,7 +17,7 @@ class StockMovementController extends Controller
         $search = trim((string) $request->validated('search'));
 
         $movements = StockMovement::query()
-            ->with(['product', 'store', 'user'])
+            ->with(['product:id,name,unit', 'store:id,name', 'user:id,name'])
             ->inStores($store->ids())
             ->when($request->validated('product_id'), fn (Builder $query, int|string $id) => $query->where('product_id', $id))
             ->when($request->validated('type'), fn (Builder $query, string $type) => $query->where('type', $type))

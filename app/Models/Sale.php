@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToStore;
+use App\Models\Lookups\PaymentMethod;
 use App\Models\Lookups\SaleStatus;
 use Carbon\CarbonImmutable;
 use Database\Factories\SaleFactory;
@@ -107,6 +108,24 @@ class Sale extends Model
     public function isVoided(): bool
     {
         return $this->status === SaleStatus::VOIDED;
+    }
+
+    /**
+     * What its badge says, from the payment, returns and void together.
+     *
+     * @return 'voided'|'returned'|'partly_returned'|'on_account'|'paid'
+     */
+    public function displayStatus(): string
+    {
+        $returned = (float) $this->returned_total;
+
+        return match (true) {
+            $this->isVoided() => 'voided',
+            $returned > 0 && $returned + 0.01 >= (float) $this->total => 'returned',
+            $returned > 0 => 'partly_returned',
+            (float) $this->balance_due > 0 && PaymentMethod::option($this->payment_method)->isCharge() => 'on_account',
+            default => 'paid',
+        };
     }
 
     public function netSales(): float

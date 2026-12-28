@@ -18,16 +18,17 @@ it('lists products with stock status counts and value for the owner', function (
     Product::factory()->for($this->category)->priced(145, 118)->withStock(0, reorder: 30)->create(['name' => 'PVC Pipe']);
     Product::factory()->for($this->category)->priced(55)->withStock(0)->create(['name' => 'New screw']);
 
+    $this->getJson('/api/v1/products?view=stock')->assertOk()->assertJsonPath('meta.stock_value', 120 * 245 + 8 * 95);
     $this->getJson('/api/v1/products')
         ->assertOk()
         ->assertJsonCount(4, 'data')
         ->assertJsonPath('meta.counts', ['all' => 4, 'low' => 1, 'out' => 1, 'nocost' => 1, 'damaged' => 0])
-        ->assertJsonPath('meta.stock_value', 120 * 245 + 8 * 95)
+        ->assertJsonMissingPath('meta.stock_value')
         ->assertJsonPath('data.0.name', 'Coco Lumber')
         ->assertJsonPath('data.0.stock_status', 'low')
         ->assertJsonPath('data.0.margin_pct', 20.8);
 
-    $this->getJson('/api/v1/products?filter=out')->assertJsonCount(1, 'data')->assertJsonPath('data.0.name', 'PVC Pipe');
+    $this->getJson('/api/v1/products?filter=out')->assertJsonCount(1, 'data')->assertJsonPath('data.0.name', 'PVC Pipe')->assertJsonPath('meta.total', 1);
     $this->getJson('/api/v1/products?filter=nocost')->assertJsonPath('data.0.stock_status', 'new');
 });
 
@@ -52,11 +53,15 @@ it('never sends cost, margin or value to a clerk', function () {
     actingAsClerk();
     $product = Product::factory()->for($this->category)->priced(285, 245)->create();
 
-    $this->getJson('/api/v1/products')
-        ->assertOk()
-        ->assertJsonMissingPath('data.0.average_cost')
-        ->assertJsonMissingPath('data.0.margin_pct')
-        ->assertJsonPath('meta.stock_value', null);
+    foreach (['table', 'stock', 'option', 'pos'] as $view) {
+        $this->getJson("/api/v1/products?view={$view}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonMissingPath('data.0.average_cost')
+            ->assertJsonMissingPath('data.0.margin_pct')
+            ->assertJsonMissingPath('data.0.stock_value')
+            ->assertJsonPath('meta.stock_value', null);
+    }
 
     $this->getJson("/api/v1/products/{$product->id}")
         ->assertOk()

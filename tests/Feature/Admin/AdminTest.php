@@ -89,6 +89,7 @@ it('is owner-only', function () {
     actingAsClerk();
 
     $this->getJson('/api/v1/users')->assertForbidden();
+    $this->getJson('/api/v1/users/'.auth()->id())->assertForbidden();
     $this->patchJson('/api/v1/settings', ['vat_rate' => 0])->assertForbidden();
     $this->postJson('/api/v1/exports')->assertForbidden();
 });

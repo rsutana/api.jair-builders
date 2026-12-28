@@ -5,7 +5,8 @@ namespace App\Http\Controllers\Purchasing;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Purchasing\StorePurchaseOrderRequest;
 use App\Http\Requests\Purchasing\UpdatePurchaseOrderRequest;
-use App\Http\Resources\ProductResource;
+use App\Http\Resources\ProductOptionResource;
+use App\Http\Resources\PurchaseOrderListResource;
 use App\Http\Resources\PurchaseOrderResource;
 use App\Models\Lookups\PurchaseOrderStatus;
 use App\Models\Product;
@@ -27,7 +28,11 @@ class PurchaseOrderController extends Controller
         $status = $request->query('status');
 
         $orders = PurchaseOrder::query()
-            ->with(['supplier', 'store', 'lines.product'])
+            ->with(['supplier:id,name', 'store:id,name'])
+            ->withCount('lines')
+            ->withSum('lines', 'qty_ordered')
+            ->withSum('lines', 'qty_received')
+            ->withSum('lines', 'qty_damaged')
             ->inStores($this->store->ids())
             ->when($status === 'open', fn (Builder $query) => $query->whereIn('status', [PurchaseOrderStatus::DRAFT, PurchaseOrderStatus::ORDERED, PurchaseOrderStatus::PARTIALLY_RECEIVED]))
             ->when(is_string($status) && PurchaseOrderStatus::cached()->has($status), fn (Builder $query) => $query->where('status', $status))
@@ -35,7 +40,7 @@ class PurchaseOrderController extends Controller
             ->latest('id')
             ->paginate(50);
 
-        return PurchaseOrderResource::collection($orders);
+        return PurchaseOrderListResource::collection($orders);
     }
 
     public function show(Request $request, PurchaseOrder $purchaseOrder): PurchaseOrderResource
@@ -69,7 +74,7 @@ class PurchaseOrderController extends Controller
 
         return response()->json(['data' => array_map(fn (array $row): array => [
             'store_id' => $row['store']->id,
-            'product' => new ProductResource($row['product']),
+            'product' => new ProductOptionResource($row['product']),
             'available' => $row['available'],
             'on_order' => $row['on_order'],
             'suggested' => $row['suggested'],

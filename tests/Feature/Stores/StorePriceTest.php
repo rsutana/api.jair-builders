@@ -21,7 +21,7 @@ it('sells at the price of the store and at the normal one elsewhere', function (
     $quote($this->branch->id)->assertJsonPath('lines.0.unit_price', 300);
     $quote($this->main->id)->assertJsonPath('lines.0.unit_price', 285);
 
-    $this->getJson("/api/v1/products?store_id={$this->branch->id}")->assertJsonPath('data.0.price', 285)->assertJsonPath('data.0.selling.price', 300)->assertJsonPath('data.0.selling.is_store_price', true);
+    $this->getJson("/api/v1/products?store_id={$this->branch->id}")->assertJsonPath('data.0.selling.price', 300)->assertJsonPath('data.0.selling.is_store_price', true);
     expect(PriceChange::query()->sole())->store_id->toBe($this->branch->id)->new_price->toEqual('300.00');
 });
 

@@ -119,10 +119,12 @@ Route::middleware(['auth:sanctum', 'throttle:api', EnsureUserIsActive::class, En
     Route::post('time-clock/punches', [TimeClockController::class, 'punch'])->middleware('throttle:20,1')->name('time-clock.punch');
     Route::get('time-records', [TimeRecordController::class, 'index'])->name('time-records.index');
     Route::get('time-records/today', [TimeRecordController::class, 'today'])->name('time-records.today');
+    Route::get('time-records/{entry}', [TimeRecordController::class, 'show'])->whereNumber('entry')->name('time-records.show');
     Route::patch('time-records/{entry}', [TimeRecordController::class, 'update'])->name('time-records.update');
 
     Route::get('users', [UserController::class, 'index'])->name('users.index');
     Route::post('users', [UserController::class, 'store'])->name('users.store');
+    Route::get('users/{user}', [UserController::class, 'show'])->name('users.show');
     Route::patch('users/{user}', [UserController::class, 'update'])->name('users.update');
     Route::post('users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
     Route::put('users/{user}/pin', [UserController::class, 'setPin'])->name('users.pin');

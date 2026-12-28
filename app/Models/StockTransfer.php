@@ -72,6 +72,16 @@ class StockTransfer extends Model
         return $this->hasMany(StockTransferLine::class);
     }
 
+    /**
+     * Only means something once received.
+     *
+     * @return HasMany<StockTransferLine, $this>
+     */
+    public function missingLines(): HasMany
+    {
+        return $this->lines()->missing();
+    }
+
     public function isInTransit(): bool
     {
         return $this->status === TransferStatus::IN_TRANSIT;

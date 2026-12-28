@@ -22,6 +22,7 @@ class IndexProductRequest extends FormRequest
     {
         return [
             'search' => ['nullable', 'string', 'max:100'],
+            'view' => ['nullable', 'in:table,stock,option,pos'],
             'filter' => ['nullable', 'in:all,low,out,nocost,damaged'],
             'category_id' => ['nullable', 'integer', 'exists:categories,id'],
             'brand_id' => ['nullable', 'integer', 'exists:brands,id'],
@@ -31,6 +32,16 @@ class IndexProductRequest extends FormRequest
             'direction' => ['nullable', 'in:asc,desc'],
             'per_page' => ['nullable', 'integer', 'between:1,500'],
         ];
+    }
+
+    /**
+     * Which screen asks: every one gets only the fields it shows. Nothing is the Products table.
+     *
+     * @return 'table'|'stock'|'option'|'pos'
+     */
+    public function view(): string
+    {
+        return $this->validated('view') ?? 'table';
     }
 
     /**
