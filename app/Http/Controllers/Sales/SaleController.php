@@ -8,6 +8,7 @@ use App\Http\Requests\Sale\StoreSaleRequest;
 use App\Http\Resources\SaleResource;
 use App\Models\Sale;
 use App\Services\SaleService;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,18 +23,22 @@ class SaleController extends Controller
     public function index(IndexSaleRequest $request): AnonymousResourceCollection
     {
         $search = trim((string) $request->validated('search'));
-        $day = $request->validated('day') ?? 'today';
+        $period = $request->validated('period') ?? 'today';
 
         $sales = Sale::query()
             ->with(['customer', 'cashier'])
             ->withCount('returns')
             ->unless($request->user()->can('view-all-sales'), fn (Builder $query) => $query->where('cashier_id', $request->user()->id))
             ->when($search !== '', fn (Builder $query) => $query->where('number', 'like', "%{$search}%"))
-            ->when($search === '', fn (Builder $query) => match ($day) {
+            ->when($search === '', fn (Builder $query) => match ($period) {
                 'today' => $query->whereDate('created_at', today()),
                 'yesterday' => $query->whereDate('created_at', today()->subDay()),
                 'week' => $query->where('created_at', '>=', today()->subDays(6)),
                 'month' => $query->where('created_at', '>=', today()->startOfMonth()),
+                'custom' => $query->whereBetween('created_at', [
+                    CarbonImmutable::parse($request->validated('from'))->startOfDay(),
+                    CarbonImmutable::parse($request->validated('to'))->endOfDay(),
+                ]),
                 default => $query,
             })
             ->when($request->validated('customer_id'), fn (Builder $query, int|string $id) => $query->where('customer_id', $id))

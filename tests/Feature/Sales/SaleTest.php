@@ -169,8 +169,8 @@ it('filters sales by day and finds by number', function () {
     Sale::factory()->create(['cashier_id' => $this->clerk->id, 'created_at' => now()->subDay(), 'number' => 'INV-2026-00377']);
     Sale::factory()->create(['cashier_id' => $this->clerk->id]);
 
-    $this->getJson('/api/v1/sales?day=today')->assertJsonCount(1, 'data');
-    $this->getJson('/api/v1/sales?day=yesterday')->assertJsonCount(1, 'data');
+    $this->getJson('/api/v1/sales?period=today')->assertJsonCount(1, 'data');
+    $this->getJson('/api/v1/sales?period=yesterday')->assertJsonCount(1, 'data');
     $this->getJson('/api/v1/sales?search=00377')->assertJsonCount(1, 'data');
 });
 
@@ -179,5 +179,23 @@ it('filters sales by the current calendar month', function () {
     Sale::factory()->create(['cashier_id' => $this->clerk->id, 'created_at' => '2026-04-30 18:00:00']);
     $first = Sale::factory()->create(['cashier_id' => $this->clerk->id, 'created_at' => '2026-05-01 08:00:00']);
 
-    $this->getJson('/api/v1/sales?day=month')->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $first->id);
+    $this->getJson('/api/v1/sales?period=month')->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $first->id);
+});
+
+it('filters sales by picked days, first and last included', function () {
+    [, $first, $last] = collect(['2026-05-03 23:59:59', '2026-05-04 00:00:00', '2026-05-06 23:59:59', '2026-05-07 00:00:00'])
+        ->map(fn (string $at) => Sale::factory()->create(['cashier_id' => $this->clerk->id, 'created_at' => $at]));
+    Sale::factory()->create(['cashier_id' => $this->owner->id, 'created_at' => '2026-05-05 09:00:00']);
+
+    $this->getJson('/api/v1/sales?period=custom&from=2026-05-04&to=2026-05-06')
+        ->assertJsonCount(2, 'data')
+        ->assertJsonPath('data.*.id', [$last->id, $first->id]);
+
+    $this->actingAs($this->owner);
+    $this->getJson('/api/v1/sales?period=custom&from=2026-05-04&to=2026-05-06')->assertJsonCount(3, 'data');
+});
+
+it('needs both days of a custom range, in order', function () {
+    $this->getJson('/api/v1/sales?period=custom')->assertJsonValidationErrors(['from', 'to']);
+    $this->getJson('/api/v1/sales?period=custom&from=2026-05-06&to=2026-05-04')->assertJsonValidationErrors(['to']);
 });

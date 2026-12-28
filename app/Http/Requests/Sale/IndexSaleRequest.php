@@ -17,7 +17,9 @@ class IndexSaleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'day' => ['nullable', 'in:today,yesterday,week,month,all'],
+            'period' => ['nullable', 'in:today,yesterday,week,month,all,custom'],
+            'from' => ['bail', 'nullable', 'required_if:period,custom', 'date_format:Y-m-d'],
+            'to' => ['bail', 'nullable', 'required_if:period,custom', 'date_format:Y-m-d', 'after_or_equal:from'],
             'search' => ['nullable', 'string', 'max:60'],
             'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
             'status' => ['nullable', 'in:completed,voided'],
