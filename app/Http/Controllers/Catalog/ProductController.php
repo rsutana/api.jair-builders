@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Catalog;
 
+use App\Data\ProductMatches;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Product\IndexProductRequest;
 use App\Http\Requests\Product\StoreProductRequest;
@@ -9,6 +10,7 @@ use App\Http\Requests\Product\UpdateProductRequest;
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
 use App\Services\CurrentStore;
+use App\Services\ProductSearch;
 use App\Services\ProductService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -25,18 +27,21 @@ class ProductController extends Controller
      */
     private const DETAILS = ['category', 'brand', 'preferredSupplier', 'stocks.store'];
 
-    public function __construct(private ProductService $products, private CurrentStore $store) {}
+    public function __construct(private ProductService $products, private ProductSearch $search, private CurrentStore $store) {}
 
     public function index(IndexProductRequest $request): AnonymousResourceCollection
     {
         $storeIds = $this->store->ids();
+        $isActive = $request->has('is_active') || ! $request->user()->can('manage-products') ? $request->boolean('is_active', true) : null;
+        $search = trim((string) $request->validated('search'));
+        $matches = $search === '' ? null : $this->search->find($search, activeOnly: $isActive === true);
         $base = Product::query()
             ->withStockIn($storeIds)
-            ->search($request->validated('search'))
+            ->when($matches, fn (Builder $query, ProductMatches $found) => $query->whereIn('products.id', $found->ids))
             ->when($request->validated('category_id'), fn (Builder $query, int|string $id) => $query->where('category_id', $id))
             ->when($request->validated('brand_id'), fn (Builder $query, int|string $id) => $query->where('brand_id', $id))
             ->when($request->validated('supplier_id'), fn (Builder $query, int|string $id) => $query->where('preferred_supplier_id', $id))
-            ->when($request->has('is_active') || ! $request->user()->can('manage-products'), fn (Builder $query) => $query->where('is_active', $request->has('is_active') ? $request->boolean('is_active') : true));
+            ->when($isActive !== null, fn (Builder $query) => $query->where('is_active', $isActive));
 
         $filtered = (clone $base)->tap(fn (Builder $query) => match ($request->validated('filter')) {
             'low' => $query->lowStock(),
@@ -48,7 +53,11 @@ class ProductController extends Controller
 
         $products = $filtered
             ->with(self::DETAILS)
-            ->sorted($request->validated('sort') ?? 'name', $request->validated('direction') ?? 'asc')
+            ->when(
+                $matches !== null && $request->validated('sort') === 'relevance',
+                fn (Builder $query) => $query->byRelevance($matches),
+                fn (Builder $query) => $query->sorted($request->sortColumn(), $request->validated('direction') ?? 'asc'),
+            )
             ->paginate((int) ($request->validated('per_page') ?? 50))
             ->withQueryString();
 
@@ -60,6 +69,7 @@ class ProductController extends Controller
                 'nocost' => (clone $base)->withoutCost()->count(),
                 'damaged' => (clone $base)->where('qty_damaged', '>', 0)->count(),
             ],
+            'is_close_match' => $matches !== null && $matches->isClose,
             'stock_value' => $request->user()->can('view-cost')
                 ? round((float) Product::query()->withStockIn($storeIds)->where('is_active', true)->select([])->selectRaw('COALESCE(SUM('.Product::STOCK_VALUE_SQL.'), 0) as value')->value('value'), 2)
                 : null,

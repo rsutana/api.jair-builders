@@ -27,10 +27,20 @@ class IndexProductRequest extends FormRequest
             'brand_id' => ['nullable', 'integer', 'exists:brands,id'],
             'supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
             'is_active' => ['nullable', 'boolean'],
-            'sort' => ['nullable', Rule::in($this->sortableColumns())],
+            'sort' => ['nullable', Rule::in(['relevance', ...$this->sortableColumns()])],
             'direction' => ['nullable', 'in:asc,desc'],
             'per_page' => ['nullable', 'integer', 'between:1,500'],
         ];
+    }
+
+    /**
+     * `relevance` is the best match first, so without a search there is only the name to go by.
+     */
+    public function sortColumn(): string
+    {
+        $sort = $this->validated('sort') ?? 'name';
+
+        return $sort === 'relevance' ? 'name' : $sort;
     }
 
     /**

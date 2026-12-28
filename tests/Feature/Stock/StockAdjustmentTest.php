@@ -74,4 +74,5 @@ it('lists the movement ledger newest first with filters', function () {
 
     $this->getJson("/api/v1/stock/movements?product_id={$this->product->id}")->assertJsonCount(1, 'data');
     $this->getJson('/api/v1/stock/movements?search=THHN')->assertJsonCount(1, 'data');
+    $this->getJson('/api/v1/stock/movements?search=wire+thhn')->assertJsonCount(1, 'data');
 });

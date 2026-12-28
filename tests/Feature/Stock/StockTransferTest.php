@@ -96,3 +96,9 @@ it('sorts transfers into incoming, sent and done', function () {
         ->and($count($this->sender, 'sent'))->toBe(1)
         ->and($count($this->sender, 'done'))->toBe(1);
 });
+
+it('finds transfers by number and by a product on them, misspelled too', function (string $search, int $found) {
+    ($this->send)(10);
+
+    $this->actingAs($this->sender)->getJson('/api/v1/transfers?filter=sent&search='.urlencode($search))->assertOk()->assertJsonCount($found, 'data');
+})->with([['TRF-', 1], ['cement', 1], ['cemnt', 1], ['hammer', 0]]);

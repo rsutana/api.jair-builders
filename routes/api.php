@@ -13,6 +13,7 @@ use App\Http\Controllers\Catalog\CategoryController;
 use App\Http\Controllers\Catalog\ProductController;
 use App\Http\Controllers\Catalog\ProductImportController;
 use App\Http\Controllers\Catalog\ProductPriceController;
+use App\Http\Controllers\Catalog\SimilarProductController;
 use App\Http\Controllers\Catalog\SupplierController;
 use App\Http\Controllers\Customers\CustomerAccountController;
 use App\Http\Controllers\Customers\CustomerController;
@@ -62,6 +63,7 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class, EnsureStoreAccess:
 
     Route::get('products/import/template', [ProductImportController::class, 'template'])->name('products.import.template');
     Route::post('products/import', [ProductImportController::class, 'store'])->name('products.import');
+    Route::get('products/similar', SimilarProductController::class)->name('products.similar');
     Route::post('products/{product}/price', [ProductPriceController::class, 'store'])->name('products.price');
     Route::apiResource('products', ProductController::class)->except('destroy');
 

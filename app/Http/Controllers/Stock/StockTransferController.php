@@ -34,7 +34,7 @@ class StockTransferController extends Controller
             ->with(self::DETAILS)
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $either) => $either
                 ->where('number', 'like', "%{$search}%")
-                ->orWhereHas('lines.product', fn (Builder $product) => $product->where('name', 'like', "%{$search}%")->orWhere('sku', 'like', "%{$search}%"))))
+                ->orWhereHas('lines.product', fn (Builder $product) => $product->search($search))))
             ->latest('id')
             ->paginate((int) ($request->validated('per_page') ?? 50))
             ->withQueryString();

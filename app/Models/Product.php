@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Data\PriceSet;
+use App\Data\ProductMatches;
+use App\Services\ProductSearch;
 use Database\Factories\ProductFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -35,6 +37,8 @@ class Product extends Model
 
     /** Value at average cost; negative on hand counts as nothing. Needs `withStockIn()`. */
     public const STOCK_VALUE_SQL = 'COALESCE(qty_valued, 0) * COALESCE(average_cost, 0)';
+
+    private const MAX_RANKED = 100;
 
     /** Added up when several stores are asked for. */
     private const SUMMED_COLUMNS = ['qty_on_hand', 'qty_reserved', 'qty_damaged', 'reorder_level', 'max_stock'];
@@ -279,22 +283,35 @@ class Product extends Model
     }
 
     /**
+     * By name, SKU, brand or barcode, in any word order and with close spellings (`ProductSearch`).
+     *
      * @param  Builder<Product>  $query
      */
     public function scopeSearch(Builder $query, ?string $term): void
     {
-        $term = trim((string) $term);
+        if (trim((string) $term) !== '') {
+            $query->whereIn('products.id', app(ProductSearch::class)->find((string) $term)->ids);
+        }
+    }
 
-        if ($term === '') {
-            return;
+    /**
+     * Best match first. Only the first ones are put in order: nobody pages that far through a preview.
+     *
+     * @param  Builder<Product>  $query
+     */
+    public function scopeByRelevance(Builder $query, ProductMatches $matches): void
+    {
+        $places = [];
+
+        foreach (array_slice($matches->ids, 0, self::MAX_RANKED) as $place => $id) {
+            array_push($places, $id, $place);
         }
 
-        $query->where(function (Builder $inner) use ($term): void {
-            $inner->where('name', 'like', "%{$term}%")
-                ->orWhere('sku', 'like', "%{$term}%")
-                ->orWhere('barcode', $term)
-                ->orWhereHas('brand', fn (Builder $brand) => $brand->where('name', 'like', "%{$term}%"));
-        });
+        $query->when($places !== [], fn (Builder $inner) => $inner->orderByRaw(
+            'CASE products.id'.str_repeat(' WHEN ? THEN ?', intdiv(count($places), 2)).' ELSE ? END',
+            [...$places, self::MAX_RANKED],
+        ))
+            ->sorted('name');
     }
 
     /**
