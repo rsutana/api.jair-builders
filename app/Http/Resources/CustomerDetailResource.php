@@ -15,6 +15,9 @@ use Illuminate\Http\Request;
  */
 class CustomerDetailResource extends CustomerResource
 {
+    /** Sales and payments together; enough to reach back into the month before. */
+    private const RECENT_ACTIVITY = 30;
+
     /**
      * @return array<string, mixed>
      */
@@ -28,24 +31,29 @@ class CustomerDetailResource extends CustomerResource
             ->orderBy('due_date')
             ->get();
 
-        $payments = CustomerPayment::query()->where('customer_id', $this->id)->with('user')->latest('id')->limit(10)->get();
-        $recentSales = Sale::query()->where('customer_id', $this->id)->latest('id')->limit(10)->get();
+        $payments = CustomerPayment::query()->where('customer_id', $this->id)->with('user')->latest('id')->limit(self::RECENT_ACTIVITY)->get();
+        $recentSales = Sale::query()->where('customer_id', $this->id)->latest('id')->limit(self::RECENT_ACTIVITY)->get();
 
         $activity = $recentSales->map(fn (Sale $sale): array => [
             'at' => $sale->created_at?->toIso8601String(),
-            'what' => $sale->number.' · '.(PaymentMethod::option($sale->payment_method)->isCharge() ? 'charged' : PaymentMethod::label($sale->payment_method)).($sale->isVoided() ? ' · voided' : ''),
+            'number' => $sale->number,
+            'label' => PaymentMethod::option($sale->payment_method)->isCharge() ? 'Charged to account' : PaymentMethod::label($sale->payment_method),
             'amount' => (float) $sale->total,
+            'is_voided' => $sale->isVoided(),
         ])->concat($payments->map(fn (CustomerPayment $payment): array => [
             'at' => $payment->created_at?->toIso8601String(),
-            'what' => 'Payment '.$payment->number.' · '.PaymentMethod::label($payment->method).($payment->reference ? ' '.$payment->reference : ''),
+            'number' => $payment->number,
+            'label' => 'Payment · '.PaymentMethod::label($payment->method).($payment->reference ? ' '.$payment->reference : ''),
             'amount' => -(float) $payment->amount,
-        ]))->sortByDesc('at')->values()->take(12)->all();
+            'is_voided' => false,
+        ]))->sortByDesc('at')->values()->take(self::RECENT_ACTIVITY)->all();
 
         return [
             ...parent::toArray($request),
             'invoices' => $charges->map(fn (Sale $sale): array => [
                 'id' => $sale->id,
                 'number' => $sale->number,
+                'at' => $sale->created_at?->toIso8601String(),
                 'date' => $sale->created_at?->toDateString(),
                 'due_date' => $sale->due_date?->toDateString(),
                 'days_late' => $sale->due_date !== null && (float) $sale->balance_due > 0 ? max(0, (int) $sale->due_date->diffInDays(today(), false)) : 0,

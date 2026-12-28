@@ -22,7 +22,39 @@ it('shows the account with invoices, days late and activity', function () {
         ->assertJsonPath('status', 'overdue')
         ->assertJsonPath('invoices.0.number', 'INV-2026-00341')
         ->assertJsonPath('invoices.0.days_late', 3)
+        ->assertJsonPath('invoices.0.at', $this->old->created_at->toIso8601String())
         ->assertJsonCount(3, 'activity');
+});
+
+it('lists recent sales and payments, newest first, with their number and how they were paid', function () {
+    $this->travel(1)->hours();
+    Sale::factory()->for($this->green)->create(['number' => 'INV-2026-00390', 'payment_method' => 'cash', 'total' => 336, 'status' => 'voided']);
+    $this->travel(1)->hours();
+    $this->postJson("/api/v1/customers/{$this->green->id}/payments", ['amount' => 8000, 'method' => 'check', 'reference' => 'BDO 0012'])->assertCreated();
+
+    $this->getJson("/api/v1/customers/{$this->green->id}")
+        ->assertOk()
+        ->assertJsonPath('activity.0.number', 'PAY-'.now()->year.'-00001')
+        ->assertJsonPath('activity.0.label', 'Payment · Check BDO 0012')
+        ->assertJsonPath('activity.0.amount', -8000)
+        ->assertJsonPath('activity.0.is_voided', false)
+        ->assertJsonPath('activity.1.number', 'INV-2026-00390')
+        ->assertJsonPath('activity.1.label', 'Cash')
+        ->assertJsonPath('activity.1.is_voided', true)
+        ->assertJsonPath('activity.2.label', 'Charged to account');
+});
+
+it('keeps the latest 30 sales and payments', function () {
+    $walkIn = Customer::factory()->create();
+    foreach (range(1, 32) as $day) {
+        Sale::factory()->for($walkIn)->create(['number' => 'INV-DAY-'.$day, 'created_at' => now()->subDays(40 - $day)]);
+    }
+
+    $this->getJson("/api/v1/customers/{$walkIn->id}")
+        ->assertOk()
+        ->assertJsonCount(30, 'activity')
+        ->assertJsonPath('activity.0.number', 'INV-DAY-32')
+        ->assertJsonPath('activity.29.number', 'INV-DAY-3');
 });
 
 it('previews and posts a payment applied oldest invoice first', function () {
