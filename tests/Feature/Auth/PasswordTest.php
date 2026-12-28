@@ -51,10 +51,10 @@ it('lets a signed-in user change their own password and an owner their PIN', fun
     $owner = actingAsOwner(['must_change_password' => true]);
 
     $this->putJson('/api/v1/me/password', [
-        'current_password' => 'password', 'password' => 'brand-new-1', 'password_confirmation' => 'brand-new-1', 'pin' => '4321',
+        'current_password' => 'password', 'password' => 'brand-new-1', 'password_confirmation' => 'brand-new-1', 'pin' => '7391',
     ])->assertOk()->assertJsonPath('must_change_password', false);
 
-    expect(Hash::check('4321', $owner->fresh()->pin))->toBeTrue();
+    expect(Hash::check('7391', $owner->fresh()->pin))->toBeTrue();
 });
 
 it('needs the current password to change it', function () {
@@ -69,7 +69,7 @@ it('ignores a PIN sent by a clerk', function () {
     $clerk = actingAsClerk();
 
     $this->putJson('/api/v1/me/password', [
-        'current_password' => 'password', 'password' => 'brand-new-1', 'password_confirmation' => 'brand-new-1', 'pin' => '4321',
+        'current_password' => 'password', 'password' => 'brand-new-1', 'password_confirmation' => 'brand-new-1', 'pin' => '7391',
     ])->assertOk();
 
     expect($clerk->fresh()->pin)->toBeNull();

@@ -19,9 +19,18 @@ class OwnerAuthorizationService
 
     public const LOCK_SECONDS = 300;
 
+    /**
+     * Wrong PINs a person may enter in a day. Without it, 3 tries every 5 minutes find a 4-digit PIN within days.
+     */
+    public const MAX_PIN_ATTEMPTS_PER_DAY = 15;
+
     public const VALID_MINUTES = 5;
 
-    public function __construct(private DocumentNumberService $numbers) {}
+    public function __construct(
+        private DocumentNumberService $numbers,
+        private AuditService $audit,
+        private SecurityLog $security,
+    ) {}
 
     /**
      * An Owner enters their PIN on the clerk's screen to approve one action, valid in that store only.
@@ -31,6 +40,11 @@ class OwnerAuthorizationService
     public function authorizeWithPin(User $requester, Store $store, string $pin, string $action, string $reason, array $context = [], ?float $amount = null): OwnerAuthorization
     {
         $key = $this->limiterKey($requester);
+        $dayKey = $this->dayLimiterKey($requester);
+
+        if (RateLimiter::tooManyAttempts($dayKey, self::MAX_PIN_ATTEMPTS_PER_DAY)) {
+            throw $this->lockedUntilTomorrow($dayKey);
+        }
 
         if (RateLimiter::tooManyAttempts($key, self::MAX_PIN_ATTEMPTS)) {
             $seconds = RateLimiter::availableIn($key);
@@ -46,10 +60,20 @@ class OwnerAuthorizationService
             ->first(fn (User $candidate): bool => Hash::check($pin, (string) $candidate->pin) && $candidate->canAccessStore($store->id));
 
         if ($owner === null) {
+            $this->security->warning('owner-pin.wrong', $requester);
             RateLimiter::hit($key, self::LOCK_SECONDS);
+
+            if (RateLimiter::hit($dayKey, max(1, (int) now()->diffInSeconds(now()->endOfDay()))) >= self::MAX_PIN_ATTEMPTS_PER_DAY) {
+                $this->audit->record($requester, 'authorization.pin_locked', $requester, [], ['until' => 'tomorrow']);
+
+                throw $this->lockedUntilTomorrow($dayKey);
+            }
+
             $left = RateLimiter::remaining($key, self::MAX_PIN_ATTEMPTS);
 
             if ($left <= 0) {
+                $this->audit->record($requester, 'authorization.pin_locked', $requester);
+
                 throw BusinessRuleException::locked('Wrong PIN. The PIN pad is locked for 5 minutes.', self::LOCK_SECONDS);
             }
 
@@ -110,7 +134,8 @@ class OwnerAuthorizationService
             }
 
             $auth = $available->pull($index);
-            $auth->forceFill(['used_at' => now()])->usedFor()->associate($usedFor)->save();
+            // The amount and context the server worked out replace what the browser said they were.
+            $auth->forceFill(['used_at' => now(), 'amount' => $need->amount, 'context' => [...$need->context(), 'approved' => $auth->context]])->usedFor()->associate($usedFor)->save();
         }
 
         if ($missing !== []) {
@@ -166,6 +191,16 @@ class OwnerAuthorizationService
     private function limiterKey(User $requester): string
     {
         return 'owner-pin:'.$requester->id;
+    }
+
+    private function dayLimiterKey(User $requester): string
+    {
+        return 'owner-pin-day:'.$requester->id;
+    }
+
+    private function lockedUntilTomorrow(string $key): BusinessRuleException
+    {
+        return BusinessRuleException::locked('Too many wrong PINs today. The PIN pad is locked until tomorrow.', RateLimiter::availableIn($key));
     }
 
     private function minutes(int $seconds): string

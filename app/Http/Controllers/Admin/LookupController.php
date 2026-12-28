@@ -19,15 +19,16 @@ class LookupController extends Controller
     public function __construct(private LookupCatalog $catalog) {}
 
     /**
-     * Every list in one call, each with its rows and what may be edited.
+     * Every list in one call, each with its rows and what may be edited. Who may do what is only for those who manage it.
      */
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
+        $managesUsers = $request->user()->can('manage-users');
         $lists = [];
 
         foreach (LookupCatalog::LISTS as $slug => $class) {
             $lists[$slug] = [
-                'rows' => LookupResource::collection($class::cached()->values()),
+                'rows' => LookupResource::collection($managesUsers || ! in_array($slug, LookupCatalog::MANAGED_ELSEWHERE, true) ? $class::cached()->values() : []),
                 'allows_create' => $class::ALLOWS_CREATE && ! in_array($slug, LookupCatalog::MANAGED_ELSEWHERE, true),
                 'extra_fields' => array_keys($class::EXTRA_FIELDS),
                 'system_locked_fields' => $class::SYSTEM_LOCKED_FIELDS,

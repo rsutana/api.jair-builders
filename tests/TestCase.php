@@ -13,6 +13,8 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
 
+        config(['logging.channels.security' => config('logging.channels.null')]);
+
         $this->withHeaders([
             'Accept' => 'application/json',
             'Referer' => 'http://localhost:3000/',

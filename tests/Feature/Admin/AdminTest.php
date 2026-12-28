@@ -43,9 +43,9 @@ it('deactivates and reactivates a clerk, resets passwords and sets owner PINs', 
     $temp = $this->postJson("/api/v1/users/{$clerk->id}/reset-password")->assertOk()->json('temporary_password');
     expect(Hash::check($temp, $clerk->fresh()->password))->toBeTrue()->and($clerk->fresh()->must_change_password)->toBeTrue();
 
-    $this->putJson("/api/v1/users/{$clerk->id}/pin", ['pin' => '9999'])->assertUnprocessable();
-    $this->putJson("/api/v1/users/{$this->owner->id}/pin", ['pin' => '9999'])->assertNoContent();
-    expect(Hash::check('9999', $this->owner->fresh()->pin))->toBeTrue();
+    $this->putJson("/api/v1/users/{$clerk->id}/pin", ['pin' => '8352'])->assertUnprocessable();
+    $this->putJson("/api/v1/users/{$this->owner->id}/pin", ['pin' => '8352'])->assertNoContent();
+    expect(Hash::check('8352', $this->owner->fresh()->pin))->toBeTrue();
 });
 
 it('saves settings with an audit entry of what changed', function () {

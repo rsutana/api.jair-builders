@@ -19,12 +19,12 @@ class ReportController extends Controller
     {
         abort_unless($request->user()->can('view-reports'), 403);
 
-        return response()->json($this->reports->library());
+        return response()->json($this->reports->library($request->user()->can('view-cost')));
     }
 
     public function show(ShowReportRequest $request, string $report): Response
     {
-        $built = $this->reports->build($report, $this->store->ids(), $request->validated('period') ?? 'week', $request->validated('from'), $request->validated('to'));
+        $built = $this->reports->build($report, $this->store->ids(), $request->user()->can('view-cost'), $request->validated('period') ?? 'week', $request->validated('from'), $request->validated('to'));
 
         $store = $this->store->label();
 

@@ -17,7 +17,7 @@ class DashboardController extends Controller
         abort_unless($request->user()->can('view-reports'), 403);
         $range = in_array($request->query('range'), ['today', 'week', 'mtd'], true) ? (string) $request->query('range') : 'today';
 
-        return response()->json($this->dashboard->summary($range, $this->store->ids()));
+        return response()->json($this->dashboard->summary($range, $this->store->ids(), $request->user()->can('view-cost')));
     }
 
     public function navCounts(Request $request): JsonResponse

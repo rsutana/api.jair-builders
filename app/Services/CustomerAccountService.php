@@ -36,9 +36,12 @@ class CustomerAccountService
             ->where('balance_due', '>', 0);
     }
 
-    public function balance(Customer $customer): float
+    /**
+     * With `$lock` it includes invoices that other counters saved since this transaction's first query.
+     */
+    public function balance(Customer $customer, bool $lock = false): float
     {
-        return round((float) $this->openInvoices($customer)->sum('balance_due'), 2);
+        return round((float) $this->openInvoices($customer)->when($lock, fn (Builder $query) => $query->lockForUpdate())->sum('balance_due'), 2);
     }
 
     public function overdue(Customer $customer): float
@@ -46,9 +49,9 @@ class CustomerAccountService
         return round((float) $this->openInvoices($customer)->whereDate('due_date', '<', today())->sum('balance_due'), 2);
     }
 
-    public function availableCredit(Customer $customer): float
+    public function availableCredit(Customer $customer, bool $lock = false): float
     {
-        return round(max(0, (float) $customer->credit_limit - $this->balance($customer)), 2);
+        return round(max(0, (float) $customer->credit_limit - $this->balance($customer, $lock)), 2);
     }
 
     /**
@@ -107,13 +110,14 @@ class CustomerAccountService
     }
 
     /**
-     * Apply an amount to open charge invoices, oldest due date first.
+     * Apply an amount to open charge invoices, oldest due date first. With `$lock` the balance is that of the locked invoices.
      *
      * @return list<array{sale: Sale, applied: float, remaining: float}>
      */
     public function allocate(Customer $customer, float $amount, bool $lock = false): array
     {
-        $balance = $this->balance($customer);
+        $invoices = $this->openInvoices($customer)->orderBy('due_date')->orderBy('id')->when($lock, fn (Builder $query) => $query->lockForUpdate())->get();
+        $balance = round((float) $invoices->sum('balance_due'), 2);
 
         if ($amount <= 0) {
             throw new BusinessRuleException('Enter an amount greater than 0.', ['amount' => ['Enter an amount.']]);
@@ -125,7 +129,6 @@ class CustomerAccountService
 
         $left = round($amount, 2);
         $rows = [];
-        $invoices = $this->openInvoices($customer)->orderBy('due_date')->orderBy('id')->when($lock, fn (Builder $query) => $query->lockForUpdate())->get();
 
         foreach ($invoices as $sale) {
             $open = (float) $sale->balance_due;
@@ -140,6 +143,7 @@ class CustomerAccountService
     public function postPayment(User $user, Store $store, Customer $customer, float $amount, string $method, ?string $reference): CustomerPayment
     {
         return DB::transaction(function () use ($user, $store, $customer, $amount, $method, $reference): CustomerPayment {
+            $customer = Customer::query()->lockForUpdate()->findOrFail($customer->id);
             $rows = $this->allocate($customer, $amount, lock: true);
 
             $payment = CustomerPayment::query()->create([
@@ -170,10 +174,13 @@ class CustomerAccountService
             throw new BusinessRuleException('The walk-in customer can’t have credit.');
         }
 
-        $old = ['credit_limit' => (float) $customer->credit_limit, 'terms_days' => $customer->terms_days];
-        $customer->update(['credit_limit' => $limit, 'terms_days' => $limit > 0 ? $termsDays : 0]);
-        $this->audit->record($user, 'customer.credit', $customer, $old, ['credit_limit' => $limit, 'terms_days' => $customer->terms_days]);
+        return DB::transaction(function () use ($user, $customer, $limit, $termsDays): Customer {
+            $customer = Customer::query()->lockForUpdate()->findOrFail($customer->id);
+            $old = ['credit_limit' => (float) $customer->credit_limit, 'terms_days' => $customer->terms_days];
+            $customer->update(['credit_limit' => $limit, 'terms_days' => $limit > 0 ? $termsDays : 0]);
+            $this->audit->record($user, 'customer.credit', $customer, $old, ['credit_limit' => $limit, 'terms_days' => $customer->terms_days]);
 
-        return $customer;
+            return $customer;
+        });
     }
 }

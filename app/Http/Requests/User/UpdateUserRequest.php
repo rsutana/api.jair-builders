@@ -4,6 +4,7 @@ namespace App\Http\Requests\User;
 
 use App\Models\Lookups\Role;
 use App\Models\User;
+use App\Rules\NotEasyToGuess;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -38,7 +39,7 @@ class UpdateUserRequest extends FormRequest
             'role' => ['sometimes', 'string', Role::rule()],
             'is_active' => ['sometimes', 'boolean'],
             'mobile' => ['sometimes', 'nullable', 'regex:'.User::MOBILE_PATTERN, Rule::unique('users', 'mobile')->ignore($target->id)],
-            'login_pin' => ['sometimes', 'nullable', 'string', 'digits:6'],
+            'login_pin' => ['sometimes', 'nullable', 'string', 'digits:6', new NotEasyToGuess],
             'emergency_contact_name' => ['sometimes', 'nullable', 'string', 'max:120'],
             'emergency_contact_mobile' => ['sometimes', 'nullable', 'string', 'max:40'],
             'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],

@@ -36,14 +36,14 @@ class ReportService
      */
     public const LIBRARY = [
         'sales-summary' => ['group' => 'Sales', 'title' => 'Sales summary', 'periodic' => true, 'icon' => 'i-lucide-receipt-text'],
-        'stores' => ['group' => 'Sales', 'title' => 'Sales by store', 'periodic' => true, 'icon' => 'i-lucide-store', 'for_stores' => true],
-        'gross-profit' => ['group' => 'Profit', 'title' => 'Gross profit by category', 'periodic' => true, 'icon' => 'i-lucide-trending-up'],
-        'inventory-valuation' => ['group' => 'Inventory', 'title' => 'Inventory valuation', 'periodic' => false, 'icon' => 'i-lucide-warehouse'],
+        'stores' => ['group' => 'Sales', 'title' => 'Sales by store', 'periodic' => true, 'icon' => 'i-lucide-store', 'for_stores' => true, 'needs_cost' => true],
+        'gross-profit' => ['group' => 'Profit', 'title' => 'Gross profit by category', 'periodic' => true, 'icon' => 'i-lucide-trending-up', 'needs_cost' => true],
+        'inventory-valuation' => ['group' => 'Inventory', 'title' => 'Inventory valuation', 'periodic' => false, 'icon' => 'i-lucide-warehouse', 'needs_cost' => true],
         'reorder' => ['group' => 'Inventory', 'title' => 'Low stock and reorder', 'periodic' => false, 'icon' => 'i-lucide-package-minus'],
         'transfers' => ['group' => 'Inventory', 'title' => 'Stock transfers', 'periodic' => true, 'icon' => 'i-lucide-arrow-left-right', 'for_stores' => true],
         'overrides' => ['group' => 'Control', 'title' => 'Overrides and voids', 'periodic' => true, 'icon' => 'i-lucide-shield-alert'],
-        'receivables-aging' => ['group' => 'Customers', 'title' => 'Receivables aging', 'periodic' => false, 'icon' => 'i-lucide-calendar-clock'],
-        'purchases' => ['group' => 'Purchasing', 'title' => 'Purchases by supplier', 'periodic' => true, 'icon' => 'i-lucide-truck'],
+        'receivables-aging' => ['group' => 'Customers', 'title' => 'Receivables aging', 'periodic' => false, 'icon' => 'i-lucide-calendar-clock', 'needs_cost' => true],
+        'purchases' => ['group' => 'Purchasing', 'title' => 'Purchases by supplier', 'periodic' => true, 'icon' => 'i-lucide-truck', 'needs_cost' => true],
     ];
 
     public function __construct(
@@ -57,10 +57,10 @@ class ReportService
      *
      * @return list<array<string, mixed>>
      */
-    public function library(): array
+    public function library(bool $seesCost): array
     {
         $hasStores = Store::query()->count() > 1;
-        $reports = array_filter(self::LIBRARY, fn (array $meta): bool => $hasStores || ! ($meta['for_stores'] ?? false));
+        $reports = array_filter(self::LIBRARY, fn (array $meta): bool => ($hasStores || ! ($meta['for_stores'] ?? false)) && ($seesCost || ! ($meta['needs_cost'] ?? false)));
 
         return array_map(fn (string $key, array $meta): array => ['key' => $key, ...$meta], array_keys($reports), array_values($reports));
     }
@@ -95,7 +95,7 @@ class ReportService
      * @param  list<int>  $storeIds
      * @return array<string, mixed>
      */
-    public function build(string $report, array $storeIds, string $period = 'week', ?string $from = null, ?string $to = null): array
+    public function build(string $report, array $storeIds, bool $seesCost, string $period = 'week', ?string $from = null, ?string $to = null): array
     {
         $meta = self::LIBRARY[$report] ?? throw new BusinessRuleException('Unknown report.');
         [$start, $end, $label] = $this->period($period, $from, $to);
@@ -106,7 +106,7 @@ class ReportService
             'gross-profit' => $this->grossProfit($start, $end, $storeIds),
             'inventory-valuation' => $this->valuation($storeIds),
             'reorder' => $this->reorder($storeIds),
-            'transfers' => $this->transfers($start, $end, $storeIds),
+            'transfers' => $this->transfers($start, $end, $storeIds, $seesCost),
             'overrides' => $this->overrides($start, $end, $storeIds),
             'receivables-aging' => $this->aging($storeIds),
             'purchases' => $this->purchases($start, $end, $storeIds),
@@ -489,7 +489,7 @@ class ReportService
      * @param  list<int>  $storeIds
      * @return array<string, mixed>
      */
-    private function transfers(CarbonImmutable $from, CarbonImmutable $to, array $storeIds): array
+    private function transfers(CarbonImmutable $from, CarbonImmutable $to, array $storeIds, bool $seesCost): array
     {
         $transfers = StockTransfer::query()
             ->with(['fromStore', 'toStore', 'lines.product'])
@@ -499,7 +499,7 @@ class ReportService
             ->latest('id')
             ->get();
 
-        $rows = $transfers->flatMap(fn (StockTransfer $transfer) => $transfer->lines->map(function (StockTransferLine $line) use ($transfer): array {
+        $rows = $transfers->flatMap(fn (StockTransfer $transfer) => $transfer->lines->map(function (StockTransferLine $line) use ($transfer, $seesCost): array {
             $missing = $transfer->isInTransit() ? null : $line->missingQty();
 
             return [
@@ -512,7 +512,7 @@ class ReportService
                 'qty_received' => $transfer->isInTransit() ? null : (float) $line->qty_received,
                 'qty_damaged' => $transfer->isInTransit() ? null : (float) $line->qty_damaged,
                 'qty_missing' => $missing,
-                'missing_value' => $missing === null ? null : round($missing * (float) ($line->unit_cost ?? 0), 2),
+                ...($seesCost ? ['missing_value' => $missing === null ? null : round($missing * (float) ($line->unit_cost ?? 0), 2)] : []),
                 'tone' => $missing > 0 ? 'error' : null,
             ];
         }))->values()->all();
@@ -523,16 +523,17 @@ class ReportService
             'columns' => [
                 $this->col('number', 'Transfer', 'text'), $this->col('sent', 'Date', 'text'), $this->col('stores', 'Stores', 'text'),
                 $this->col('product', 'Product', 'text', true), $this->col('qty_sent', 'Sent', 'qty'), $this->col('qty_received', 'Received', 'qty'),
-                $this->col('qty_damaged', 'Damaged', 'qty'), $this->col('qty_missing', 'Missing', 'qty'), $this->col('missing_value', 'Missing value', 'money', true),
+                $this->col('qty_damaged', 'Damaged', 'qty'), $this->col('qty_missing', 'Missing', 'qty'),
+                ...($seesCost ? [$this->col('missing_value', 'Missing value', 'money', true)] : []),
             ],
             'rows' => $rows,
-            'totals' => ['number' => 'Total', 'missing_value' => $missingValue],
+            'totals' => $seesCost ? ['number' => 'Total', 'missing_value' => $missingValue] : null,
             'kpis' => [
                 $this->kpi('Transfers', $transfers->count(), 'int', 'i-lucide-arrow-left-right'),
                 $this->kpi('On the way', $transfers->filter(fn (StockTransfer $transfer): bool => $transfer->isInTransit())->count(), 'int', 'i-lucide-truck'),
-                $this->kpi('Missing value', $missingValue, 'money', 'i-lucide-package-x', $missingValue > 0 ? 'error' : 'success'),
+                ...($seesCost ? [$this->kpi('Missing value', $missingValue, 'money', 'i-lucide-package-x', $missingValue > 0 ? 'error' : 'success')] : []),
             ],
-            'note' => 'Cancelled transfers are left out. Missing value is at the average cost when sent.',
+            'note' => 'Cancelled transfers are left out.'.($seesCost ? ' Missing value is at the average cost when sent.' : ''),
         ];
     }
 
@@ -588,23 +589,12 @@ class ReportService
         $columns = $report['columns'];
         /** @var list<array<string, mixed>> $rows */
         $rows = $report['rows'];
-        $handle = fopen('php://temp', 'r+');
-
-        if ($handle === false) {
-            return '';
-        }
-
-        fwrite($handle, "\xEF\xBB\xBF");
-        fputcsv($handle, array_column($columns, 'label'), escape: '\\');
+        $csv = (new CsvWriter)->row(array_column($columns, 'label'));
 
         foreach ([...$rows, ...($report['totals'] ? [$report['totals']] : [])] as $row) {
-            fputcsv($handle, array_map(fn (array $column): string => (string) ($row[$column['key']] ?? ''), $columns), escape: '\\');
+            $csv->row(array_map(fn (array $column): mixed => $row[$column['key']] ?? '', $columns));
         }
 
-        rewind($handle);
-        $csv = (string) stream_get_contents($handle);
-        fclose($handle);
-
-        return $csv;
+        return "\xEF\xBB\xBF".$csv->contents();
     }
 }

@@ -15,6 +15,8 @@ use App\Models\Lookups\StockMovementType;
 use App\Models\Sale;
 use App\Models\Store;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 class SaleService
@@ -28,18 +30,45 @@ class SaleService
     ) {}
 
     /**
-     * Post a sale. Replaying the same Idempotency-Key returns the sale already posted.
+     * Post a sale. The cashier replaying the same Idempotency-Key gets the sale already posted.
      *
      * @param  array{customer_id: int, lines: list<array{product_id: int, qty: float|int|string, discount_pct?: float|int|string|null}>, payment_method: string, amount_received?: float|int|string|null, payment_reference?: string|null, authorization_ids?: list<int>, override_reason?: string|null}  $data
      */
     public function complete(User $cashier, Store $store, array $data, ?string $idempotencyKey = null): Sale
     {
-        if ($idempotencyKey !== null && ($existing = Sale::query()->where('idempotency_key', $idempotencyKey)->first())) {
-            return $existing;
+        if ($posted = $this->alreadyPosted($cashier, $idempotencyKey)) {
+            return $posted;
         }
 
+        try {
+            return $this->post($cashier, $store, $data, $idempotencyKey);
+        } catch (UniqueConstraintViolationException $exception) {
+            // The same sale, sent twice at the same moment: the other one was first.
+            return $this->alreadyPosted($cashier, $idempotencyKey) ?? throw $exception;
+        }
+    }
+
+    private function alreadyPosted(User $cashier, ?string $idempotencyKey): ?Sale
+    {
+        $sale = $idempotencyKey === null ? null : Sale::query()->where('idempotency_key', $idempotencyKey)->first();
+
+        if ($sale !== null && $sale->cashier_id !== $cashier->id) {
+            throw new BusinessRuleException('This sale can’t be posted again. Start a new one.', status: 409);
+        }
+
+        return $sale;
+    }
+
+    /**
+     * @param  array{customer_id: int, lines: list<array{product_id: int, qty: float|int|string, discount_pct?: float|int|string|null}>, payment_method: string, amount_received?: float|int|string|null, payment_reference?: string|null, authorization_ids?: list<int>, override_reason?: string|null}  $data
+     */
+    private function post(User $cashier, Store $store, array $data, ?string $idempotencyKey): Sale
+    {
         return DB::transaction(function () use ($cashier, $store, $data, $idempotencyKey): Sale {
-            $customer = Customer::query()->findOrFail($data['customer_id']);
+            // Locked first of all for a charge sale: two counters must not both use the credit that is left.
+            $customer = Customer::query()
+                ->when(PaymentMethod::option($data['payment_method'])->isCharge(), fn (Builder $query) => $query->lockForUpdate())
+                ->findOrFail($data['customer_id']);
             $quote = $this->pricing->quote($cashier, $store, $customer, $data['lines'], lockProducts: true);
 
             if ($quote->blocked !== []) {
@@ -143,7 +172,7 @@ class SaleService
             throw new BusinessRuleException('Pick a customer with a charge account to charge this sale.', ['payment_method' => ['This customer has no credit limit.']]);
         }
 
-        $available = $this->accounts->availableCredit($customer);
+        $available = $this->accounts->availableCredit($customer, lock: true);
 
         if ($available + 0.001 < $total) {
             throw new BusinessRuleException(

@@ -4,7 +4,6 @@ namespace App\Http\Requests\Auth;
 
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -24,8 +23,7 @@ class LoginRequest extends FormRequest
     {
         return [
             'login' => ['required', 'string', 'max:255'],
-            'password' => ['required', 'string'],
-            'remember' => ['sometimes', 'boolean'],
+            'password' => ['required', 'string', 'max:255'],
         ];
     }
 
@@ -41,21 +39,20 @@ class LoginRequest extends FormRequest
     }
 
     /**
-     * Resolve the user for the given username or email, enforcing the 5-attempt lock.
+     * Resolve the user for the given username or email, enforcing the lock after failed attempts.
      */
     public function authenticatedUser(): User
     {
-        $this->ensureIsNotLocked();
-
-        $login = Str::lower(trim($this->string('login')->toString()));
-
+        $login = $this->accountName();
         $user = User::query()
             ->where('username', $login)
             ->orWhere('email', $login)
             ->first();
 
-        if ($user === null || ! Hash::check($this->string('password')->toString(), $user->password)) {
-            $this->recordFailedAttempt();
+        $this->ensureIsNotLocked($user);
+
+        if (! $this->secretMatches($this->string('password')->toString(), $user?->password) || $user === null) {
+            $this->recordFailedAttempt($user);
 
             throw ValidationException::withMessages([
                 'login' => 'Username or password is incorrect. After 5 failed attempts the account locks for 15 minutes.',
@@ -68,13 +65,13 @@ class LoginRequest extends FormRequest
             ]);
         }
 
-        $this->clearFailedAttempts();
+        $this->clearFailedAttempts($user);
 
         return $user;
     }
 
-    protected function throttleKey(): string
+    protected function accountName(): string
     {
-        return 'login:'.Str::lower(trim($this->string('login')->toString()));
+        return Str::lower(trim($this->string('login')->toString()));
     }
 }

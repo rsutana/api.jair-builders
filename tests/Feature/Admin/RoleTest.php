@@ -27,16 +27,17 @@ it('creates a supervisor role whose users can approve overrides with their own P
         ->assertCreated()
         ->assertJsonPath('code', 'supervisor');
 
-    $this->postJson('/api/v1/users', ['name' => 'Sam Supervisor', 'username' => 'sam', 'role' => 'supervisor', 'pin' => '4321'])->assertCreated();
+    $this->postJson('/api/v1/users', ['name' => 'Sam Supervisor', 'username' => 'sam', 'role' => 'supervisor', 'pin' => '7391'])->assertCreated();
     $sam = User::query()->where('username', 'sam')->sole();
     expect($sam->hasPermission('view-all-sales'))->toBeTrue()
         ->and($sam->hasPermission('manage-products'))->toBeFalse();
 
     $clerk = makeClerk();
     $this->actingAs($clerk)->postJson('/api/v1/authorizations', [
-        'pin' => '4321', 'action' => 'discount_over_limit', 'reason' => 'Price match', 'context' => ['product_id' => Product::factory()->create()->id, 'discount_pct' => 10],
+        'pin' => '7391', 'action' => 'discount_over_limit', 'reason' => 'Price match', 'context' => ['product_id' => Product::factory()->create()->id, 'discount_pct' => 10],
     ])->assertCreated()->assertJsonPath('authorized_by.name', 'Sam Supervisor');
 
+    $sam->update(['must_change_password' => false]);
     $this->actingAs($sam)->getJson('/api/v1/products')->assertOk();
     $this->getJson('/api/v1/purchase-orders')->assertForbidden();
 });

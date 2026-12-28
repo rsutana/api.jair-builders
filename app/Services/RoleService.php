@@ -14,6 +14,7 @@ class RoleService
     public function __construct(
         private AuditService $audit,
         private LookupRegistry $registry,
+        private PrivilegeGuard $guard,
     ) {}
 
     /**
@@ -21,6 +22,8 @@ class RoleService
      */
     public function create(User $actor, array $data): Role
     {
+        $this->guard->ensureCanGrant($actor, $data['permissions']);
+
         $code = Str::slug((string) ($data['code'] ?? $data['name']), '_');
 
         if (Role::query()->whereKey($code)->exists()) {
@@ -48,6 +51,9 @@ class RoleService
      */
     public function update(User $actor, Role $role, array $data): Role
     {
+        $this->guard->ensureCanManageRole($actor, $role);
+        $this->guard->ensureCanGrant($actor, $data['permissions'] ?? []);
+
         if ($role->code === Role::OWNER && (isset($data['permissions']) || ($data['is_active'] ?? true) === false)) {
             throw new BusinessRuleException('The Owner role always has every permission and stays active.');
         }
@@ -81,6 +87,8 @@ class RoleService
 
     public function delete(User $actor, Role $role): void
     {
+        $this->guard->ensureCanManageRole($actor, $role);
+
         if ($role->is_system) {
             throw new BusinessRuleException("“{$role->name}” is a system role and can’t be deleted.");
         }

@@ -4,7 +4,6 @@ namespace App\Http\Requests\Auth;
 
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -52,12 +51,16 @@ class PinLoginRequest extends FormRequest
 
     public function authenticatedUser(): User
     {
-        $this->ensureIsNotLocked();
+        $user = User::query()->where('mobile', $this->accountName())->whereNotNull('login_pin')->first();
 
-        $user = User::query()->where('mobile', $this->string('mobile')->toString())->whereNotNull('login_pin')->first();
+        if ($user !== null && ! $user->signsInWithPin()) {
+            $user = null;
+        }
 
-        if ($user === null || ! $user->signsInWithPin() || ! Hash::check($this->string('pin')->toString(), (string) $user->login_pin)) {
-            $this->recordFailedAttempt();
+        $this->ensureIsNotLocked($user);
+
+        if (! $this->secretMatches($this->string('pin')->toString(), $user?->login_pin) || $user === null) {
+            $this->recordFailedAttempt($user);
 
             throw ValidationException::withMessages([
                 'mobile' => 'Mobile number or PIN is incorrect. After 5 failed attempts the account locks for 15 minutes.',
@@ -70,13 +73,13 @@ class PinLoginRequest extends FormRequest
             ]);
         }
 
-        $this->clearFailedAttempts();
+        $this->clearFailedAttempts($user);
 
         return $user;
     }
 
-    protected function throttleKey(): string
+    protected function accountName(): string
     {
-        return 'login-pin:'.$this->string('mobile')->toString();
+        return $this->string('mobile')->toString();
     }
 }

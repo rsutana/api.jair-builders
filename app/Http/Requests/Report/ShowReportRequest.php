@@ -8,9 +8,14 @@ use Illuminate\Validation\Rule;
 
 class ShowReportRequest extends FormRequest
 {
+    /**
+     * Reports made of costs, margins or balances need `view-cost` as well.
+     */
     public function authorize(): bool
     {
-        return $this->user()->can('view-reports');
+        $needsCost = ReportService::LIBRARY[(string) $this->route('report')]['needs_cost'] ?? false;
+
+        return $this->user()->can('view-reports') && (! $needsCost || $this->user()->can('view-cost'));
     }
 
     protected function prepareForValidation(): void

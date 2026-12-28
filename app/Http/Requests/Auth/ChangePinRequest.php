@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Rules\NotEasyToGuess;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Hash;
@@ -24,11 +25,7 @@ class ChangePinRequest extends FormRequest
                     $fail('This is not your current PIN.');
                 }
             }],
-            'pin' => ['bail', 'required', 'string', 'digits:6', 'confirmed', 'different:current_pin', function (string $attribute, mixed $value, Closure $fail): void {
-                if ($this->isEasyToGuess((string) $value)) {
-                    $fail('This PIN is too easy to guess. Mix the digits.');
-                }
-            }],
+            'pin' => ['bail', 'required', 'string', 'digits:6', 'confirmed', 'different:current_pin', new NotEasyToGuess],
         ];
     }
 
@@ -42,15 +39,5 @@ class ChangePinRequest extends FormRequest
             'pin.confirmed' => 'The two PINs are not the same.',
             'pin.different' => 'Choose a PIN other than the current one.',
         ];
-    }
-
-    /**
-     * One digit repeated, or digits counting up or down.
-     */
-    private function isEasyToGuess(string $pin): bool
-    {
-        return count(array_unique(str_split($pin))) === 1
-            || str_contains('01234567890', $pin)
-            || str_contains('09876543210', $pin);
     }
 }

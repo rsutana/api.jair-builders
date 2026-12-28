@@ -33,7 +33,7 @@ class PurchaseOrderResource extends JsonResource
             'notes' => $this->notes,
             'total' => (float) $this->total,
             'line_count' => $this->whenLoaded('lines', fn (): int => $this->lines->count()),
-            'received_pct' => $ordered ? (int) round(($arrived ?? 0) / $ordered * 100) : null,
+            'received_pct' => $ordered ? (int) round($arrived / $ordered * 100) : null,
             'lines' => $this->whenLoaded('lines', fn (): array => $this->lines->map(fn (PurchaseOrderLine $line): array => [
                 'id' => $line->id,
                 'product_id' => $line->product_id,

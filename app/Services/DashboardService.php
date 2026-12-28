@@ -28,10 +28,12 @@ class DashboardService
     ) {}
 
     /**
+     * Without `$seesCost`, profit, margin and stock value are null.
+     *
      * @param  list<int>  $storeIds
      * @return array<string, mixed>
      */
-    public function summary(string $range, array $storeIds): array
+    public function summary(string $range, array $storeIds, bool $seesCost): array
     {
         $today = CarbonImmutable::today();
         [$from, $label] = match ($range) {
@@ -50,9 +52,9 @@ class DashboardService
             'kpis' => [
                 'net_sales' => $totals['net'],
                 'sales_count' => $totals['count'],
-                'gross_profit' => $totals['profit'],
-                'margin_pct' => $totals['margin'],
-                'inventory_value' => round((float) $products->sum(fn (Product $p): float => (float) $p->qty_valued * (float) ($p->average_cost ?? 0)), 2),
+                'gross_profit' => $seesCost ? $totals['profit'] : null,
+                'margin_pct' => $seesCost ? $totals['margin'] : null,
+                'inventory_value' => $seesCost ? round((float) $products->sum(fn (Product $p): float => (float) $p->qty_valued * (float) ($p->average_cost ?? 0)), 2) : null,
                 'product_count' => $products->count(),
                 'low_count' => $products->filter(fn (Product $p): bool => $p->average_cost !== null && $p->isLowStock())->count(),
                 'out_count' => $products->filter(fn (Product $p): bool => $p->average_cost !== null && $p->isOutOfStock())->count(),
@@ -78,7 +80,7 @@ class DashboardService
                 'reorder_level' => (float) $row['product']->reorder_level,
                 'on_order' => $row['on_order'],
             ], array_slice($this->orders->reorderSuggestions($storeIds), 0, 6)),
-            'by_store' => count($storeIds) > 1 ? $this->reports->storeFigures($from, $today, $storeIds) : [],
+            'by_store' => array_map(fn (array $row): array => $seesCost ? $row : [...$row, 'profit' => null, 'stock_value' => null], count($storeIds) > 1 ? $this->reports->storeFigures($from, $today, $storeIds) : []),
             'collected_today' => $this->collectedToday($today, $storeIds),
             'top_sellers' => $weekLines->groupBy('product_id')
                 ->map(fn ($lines): array => ['name' => (string) $lines->first()['name'], 'net' => round((float) $lines->sum('net'), 2)])

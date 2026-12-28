@@ -4,6 +4,7 @@ namespace App\Http\Requests\User;
 
 use App\Models\Lookups\Role;
 use App\Models\User;
+use App\Rules\NotEasyToGuess;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -37,9 +38,9 @@ class StoreUserRequest extends FormRequest
             'username' => ['nullable', Rule::requiredIf(! $isAppLogin), 'string', 'max:40', 'alpha_dash', 'unique:users,username'],
             'email' => ['nullable', 'email', 'max:255', 'unique:users,email'],
             'role' => ['required', 'string', Role::rule()],
-            'pin' => ['nullable', 'required_if:role,owner', 'digits:4'],
+            'pin' => ['nullable', 'required_if:role,owner', 'digits:4', new NotEasyToGuess],
             'mobile' => ['nullable', Rule::requiredIf($isAppLogin && $this->filled('login_pin')), 'regex:'.User::MOBILE_PATTERN, 'unique:users,mobile'],
-            'login_pin' => ['nullable', 'string', 'digits:6'],
+            'login_pin' => ['nullable', 'string', 'digits:6', new NotEasyToGuess],
             'emergency_contact_name' => ['nullable', 'string', 'max:120'],
             'emergency_contact_mobile' => ['nullable', 'string', 'max:40'],
             'notes' => ['nullable', 'string', 'max:2000'],

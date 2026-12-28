@@ -34,20 +34,21 @@ use App\Http\Controllers\Stock\StockTransferController;
 use App\Http\Controllers\StoreSettingController;
 use App\Http\Controllers\TimeClock\TimeClockController;
 use App\Http\Controllers\TimeClock\TimeRecordController;
+use App\Http\Middleware\EnsureSecretIsChanged;
 use App\Http\Middleware\EnsureStoreAccess;
 use App\Http\Middleware\EnsureUserIsActive;
 use Illuminate\Support\Facades\Route;
 
-Route::post('login', [AuthController::class, 'login'])->name('login');
-Route::post('login/pin', [AuthController::class, 'loginWithPin'])->middleware('throttle:30,1')->name('login.pin');
+Route::post('login', [AuthController::class, 'login'])->middleware('throttle:sign-in')->name('login');
+Route::post('login/pin', [AuthController::class, 'loginWithPin'])->middleware('throttle:sign-in')->name('login.pin');
 Route::post('forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:6,1')->name('password.email');
 Route::post('reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:6,1')->name('password.update');
 
-Route::middleware(['auth:sanctum', EnsureUserIsActive::class, EnsureStoreAccess::class])->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:api', EnsureUserIsActive::class, EnsureSecretIsChanged::class, EnsureStoreAccess::class])->group(function (): void {
     Route::get('me', [AuthController::class, 'me'])->name('me');
     Route::post('logout', [AuthController::class, 'logout'])->name('logout');
-    Route::put('me/password', [AuthController::class, 'changePassword'])->name('me.password');
-    Route::put('me/pin', [AuthController::class, 'changePin'])->middleware('throttle:10,1')->name('me.pin');
+    Route::put('me/password', [AuthController::class, 'changePassword'])->middleware('throttle:secrets')->name('me.password');
+    Route::put('me/pin', [AuthController::class, 'changePin'])->middleware('throttle:secrets')->name('me.pin');
 
     Route::post('authorizations', [OwnerAuthorizationController::class, 'store'])->middleware('throttle:30,1')->name('authorizations.store');
 
@@ -62,7 +63,7 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class, EnsureStoreAccess:
     Route::get('suppliers', [SupplierController::class, 'index'])->name('suppliers.index');
 
     Route::get('products/import/template', [ProductImportController::class, 'template'])->name('products.import.template');
-    Route::post('products/import', [ProductImportController::class, 'store'])->name('products.import');
+    Route::post('products/import', [ProductImportController::class, 'store'])->middleware('throttle:heavy')->name('products.import');
     Route::get('products/similar', SimilarProductController::class)->name('products.similar');
     Route::post('products/{product}/price', [ProductPriceController::class, 'store'])->name('products.price');
     Route::apiResource('products', ProductController::class)->except('destroy');
@@ -129,7 +130,7 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class, EnsureStoreAccess:
     Route::patch('settings', [SettingsController::class, 'update'])->name('settings.update');
     Route::get('settings/numbering', [SettingsController::class, 'numbering'])->name('settings.numbering');
     Route::get('exports', [DataExportController::class, 'index'])->name('exports.index');
-    Route::post('exports', [DataExportController::class, 'store'])->name('exports.store');
+    Route::post('exports', [DataExportController::class, 'store'])->middleware('throttle:heavy')->name('exports.store');
     Route::get('exports/{export}/download', [DataExportController::class, 'download'])->name('exports.download');
 
     Route::get('lookups', [LookupController::class, 'index'])->name('lookups.index');

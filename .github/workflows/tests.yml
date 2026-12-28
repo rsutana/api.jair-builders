@@ -5,6 +5,8 @@ on:
     branches:
       - main
   pull_request:
+  schedule:
+    - cron: '0 1 * * 1'
 
 permissions:
   contents: read
@@ -33,6 +35,9 @@ jobs:
 
       - name: Setup Application
         run: composer setup
+
+      - name: Check packages for known vulnerabilities
+        run: composer audit --locked
 
       - name: Run CI Checks
         run: composer ci:check

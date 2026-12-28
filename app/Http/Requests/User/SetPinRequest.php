@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\User;
 
+use App\Rules\NotEasyToGuess;
 use Illuminate\Foundation\Http\FormRequest;
 
 class SetPinRequest extends FormRequest
@@ -16,6 +17,6 @@ class SetPinRequest extends FormRequest
      */
     public function rules(): array
     {
-        return ['pin' => ['required', 'digits:4']];
+        return ['pin' => ['required', 'digits:4', new NotEasyToGuess]];
     }
 }

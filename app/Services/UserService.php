@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 
 class UserService
 {
-    public function __construct(private AuditService $audit) {}
+    public function __construct(private AuditService $audit, private PrivilegeGuard $guard) {}
 
     /**
      * Create an account with a temporary password the Owner shares in person. Roles that sign in with
@@ -22,6 +22,9 @@ class UserService
      */
     public function create(User $actor, array $data): array
     {
+        $this->guard->ensureCanGrant($actor, Role::permissionsFor($data['role']));
+        $this->guard->ensureCanAssignStores($actor, [], $data['store_ids']);
+
         $isAppLogin = Role::usesAppLogin($data['role']);
         $password = $isAppLogin ? $this->unknownPassword() : $this->temporaryPassword();
         $user = User::query()->create([
@@ -53,6 +56,16 @@ class UserService
      */
     public function update(User $actor, User $user, array $data): User
     {
+        $this->guard->ensureCanManage($actor, $user);
+
+        if (isset($data['role'])) {
+            $this->guard->ensureCanGrant($actor, Role::permissionsFor((string) $data['role']));
+        }
+
+        if (isset($data['store_ids'])) {
+            $this->guard->ensureCanAssignStores($actor, $this->storeIds($user), array_map(intval(...), array_values((array) $data['store_ids'])));
+        }
+
         if (isset($data['role']) && Role::usesAppLogin((string) $data['role']) !== $user->signsInWithPin()) {
             throw new BusinessRuleException('Employees sign in with a PIN, other roles with a password, so the role can’t change between them. Add a new user instead.', ['role' => ['Not possible for this user.']]);
         }
@@ -118,6 +131,8 @@ class UserService
 
     public function resetPassword(User $actor, User $user): string
     {
+        $this->guard->ensureCanManage($actor, $user);
+
         if ($user->signsInWithPin()) {
             throw new BusinessRuleException("{$user->name} signs in with a PIN. Edit the user to give a new one.");
         }
@@ -131,12 +146,22 @@ class UserService
 
     public function setPin(User $actor, User $user, string $pin): void
     {
+        $this->guard->ensureCanManage($actor, $user);
+
         if (! $user->canAuthorizeOverrides()) {
             throw new BusinessRuleException('Only users who can approve overrides have a PIN.');
         }
 
         $user->forceFill(['pin' => $pin])->save();
         $this->audit->record($actor, 'user.pin_set', $user);
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function storeIds(User $user): array
+    {
+        return array_values($user->stores()->pluck('stores.id')->map(fn (mixed $id): int => (int) $id)->all());
     }
 
     /**

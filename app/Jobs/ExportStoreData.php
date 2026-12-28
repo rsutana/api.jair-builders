@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\DataExport;
+use App\Services\CsvWriter;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
@@ -58,29 +59,20 @@ class ExportStoreData implements ShouldQueue
 
     private function csv(string $table): string
     {
-        $handle = fopen('php://temp', 'r+');
-
-        if ($handle === false) {
-            return '';
-        }
-
-        $header = false;
+        $csv = new CsvWriter;
+        $hasHeader = false;
 
         foreach (DB::table($table)->orderBy('id')->cursor() as $row) {
             $values = array_diff_key((array) $row, array_flip(self::SECRET_COLUMNS));
 
-            if (! $header) {
-                fputcsv($handle, array_keys($values), escape: '\\');
-                $header = true;
+            if (! $hasHeader) {
+                $csv->row(array_keys($values));
+                $hasHeader = true;
             }
 
-            fputcsv($handle, array_map(fn (mixed $value): string => (string) $value, $values), escape: '\\');
+            $csv->row($values);
         }
 
-        rewind($handle);
-        $csv = (string) stream_get_contents($handle);
-        fclose($handle);
-
-        return $csv;
+        return $csv->contents();
     }
 }
