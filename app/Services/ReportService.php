@@ -505,8 +505,7 @@ class ReportService
             return [
                 'number' => $transfer->number,
                 'sent' => $transfer->created_at?->format('M j'),
-                'from' => $transfer->fromStore->name,
-                'to' => $transfer->toStore->name,
+                'stores' => "{$transfer->fromStore->name} to {$transfer->toStore->name}",
                 'product' => $line->product->name,
                 'unit' => $line->product->unit,
                 'qty_sent' => (float) $line->qty_sent,
@@ -522,7 +521,7 @@ class ReportService
         return [
             'description' => 'Stock sent between stores and what arrived. Blank received means still on the way.',
             'columns' => [
-                $this->col('number', 'Transfer', 'text'), $this->col('sent', 'Sent', 'text'), $this->col('from', 'From', 'text'), $this->col('to', 'To', 'text'),
+                $this->col('number', 'Transfer', 'text'), $this->col('sent', 'Date', 'text'), $this->col('stores', 'Stores', 'text'),
                 $this->col('product', 'Product', 'text', true), $this->col('qty_sent', 'Sent', 'qty'), $this->col('qty_received', 'Received', 'qty'),
                 $this->col('qty_damaged', 'Damaged', 'qty'), $this->col('qty_missing', 'Missing', 'qty'), $this->col('missing_value', 'Missing value', 'money', true),
             ],
